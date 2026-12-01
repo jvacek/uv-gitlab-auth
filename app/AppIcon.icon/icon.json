@@ -1,96 +1,85 @@
 {
-  "fill" : {
-    "solid" : "srgb:0.11373,0.07451,0.16863,1.00000"
+  "fill": {
+    "solid": "srgb:0.11373,0.07451,0.16863,1.00000"
   },
-  "groups" : [
+  "groups": [
     {
-      "layers" : [
+      "layers": [
         {
-          "glass" : true,
-          "hidden" : false,
-          "image-name" : "Python.svg",
-          "name" : "Python"
+          "glass": true,
+          "hidden": false,
+          "image-name": "Python.svg",
+          "name": "Python"
+        },
+        {
+          "image-name": "GitLab.svg",
+          "name": "GitLab"
         }
       ],
-      "lighting" : "combined",
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
+      "lighting": "combined",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
       },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.3
+      "translucency": {
+        "enabled": true,
+        "value": 0.3
+      },
+      "name": "Badges"
+    },
+    {
+      "layers": [
+        {
+          "image-name": "Window.svg",
+          "name": "Window"
+        }
+      ],
+      "name": "Group",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.3
       }
     },
     {
-      "layers" : [
+      "layers": [
         {
-          "image-name" : "GitLab.svg",
-          "name" : "GitLab"
+          "image-name": "Arrows.svg",
+          "name": "Arrows"
         }
       ],
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
       },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.3
+      "translucency": {
+        "enabled": true,
+        "value": 0.3
       }
     },
     {
-      "layers" : [
+      "layers": [
         {
-          "image-name" : "Window.svg",
-          "name" : "Window"
+          "glass": false,
+          "image-name": "Grid.svg",
+          "name": "Grid"
         }
       ],
-      "name" : "Group",
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
       },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.3
-      }
-    },
-    {
-      "layers" : [
-        {
-          "image-name" : "Arrows.svg",
-          "name" : "Arrows"
-        }
-      ],
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
-      },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.3
-      }
-    },
-    {
-      "layers" : [
-        {
-          "glass" : false,
-          "image-name" : "Grid.svg",
-          "name" : "Grid"
-        }
-      ],
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
-      },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.3
+      "translucency": {
+        "enabled": true,
+        "value": 0.3
       }
     }
   ],
-  "supported-platforms" : {
-    "squares" : [
+  "supported-platforms": {
+    "squares": [
       "macOS"
     ]
   }

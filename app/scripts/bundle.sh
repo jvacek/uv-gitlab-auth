@@ -18,9 +18,13 @@ cp "$PRODUCTS/UVGitLabAuth" "$APP/Contents/MacOS/$EXECUTABLE"
 cp -R "$PRODUCTS/Sparkle.framework" "$APP/Contents/Frameworks/"
 
 # Liquid Glass icon (Assets.car) for macOS 26 and later, AppIcon.icns for earlier versions.
-xcrun actool AppIcon.icon --compile "$APP/Contents/Resources" --platform macosx \
+# actool reports errors on stdout, so show its output when it fails.
+if ! icon_log=$(xcrun actool AppIcon.icon --compile "$APP/Contents/Resources" --platform macosx \
     --minimum-deployment-target 13.0 --app-icon AppIcon \
-    --output-partial-info-plist build/icon-info.plist > /dev/null
+    --output-partial-info-plist build/icon-info.plist --output-format human-readable-text 2>&1); then
+    echo "$icon_log" >&2
+    exit 1
+fi
 
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
