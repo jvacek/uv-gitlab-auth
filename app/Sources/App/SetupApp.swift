@@ -278,8 +278,15 @@ struct SetupView: View {
 
     private func refresh() async {
         guard let url = Settings.indexURL else { return }
-        guard let uv = UV.find(), let gitlab = try? GitLab(indexURL: url) else {
+        guard let uv = UV.find() else {
             status = TokenStatus(error: "uv isn't installed.")
+            return
+        }
+        let gitlab: GitLab
+        do {
+            gitlab = try GitLab(indexURL: url)
+        } catch {
+            status = TokenStatus(error: error.localizedDescription)
             return
         }
         if FileManager.default.fileExists(atPath: Settings.rescueFile.path) {
