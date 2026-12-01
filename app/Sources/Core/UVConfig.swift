@@ -96,6 +96,8 @@ public enum UVConfig {
     }
 
     private static func write(_ text: String, to path: URL) throws {
+        // An atomic write replaces a symlink with a file, which breaks dotfile managers.
+        let path = path.resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: path, atomically: true, encoding: .utf8)
     }

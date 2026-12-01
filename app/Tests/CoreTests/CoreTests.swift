@@ -148,6 +148,18 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
         #expect(try String(contentsOf: path, encoding: .utf8) == native + other.trimmingCharacters(in: .newlines) + "\n\n" + entry)
     }
 
+    @Test func writesThroughASymlink() throws {
+        let target = try temporaryFile("")
+        let link = try temporaryFile()
+        try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+
+        _ = try UVConfig.configure(path: link, index: index)
+
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == target.path)
+        #expect(try String(contentsOf: target, encoding: .utf8) == native + "\n" + entry)
+    }
+
     @Test(arguments: ["preview-features = [\"native-auth\"]\n", "preview = true\n", "preview-features = [\n  \"json-output\",\n  \"native-auth\",\n]\n"])
     func leavesAConfiguredFileAlone(enabled: String) throws {
         let path = try temporaryFile(enabled + "\n" + entry)
