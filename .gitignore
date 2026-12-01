@@ -1,5 +1,16 @@
+# Build output
 .build/
 build/
 dist/
+
+# SwiftPM / Xcode
 .swiftpm/
+*.xcodeproj/
+xcuserdata/
+DerivedData/
+
+# Editors and macOS
+.DS_Store
 *~lock~
+.vscode/
+.idea/
