@@ -61,7 +61,7 @@ public enum UVConfig {
             changes.append("turned on uv's keychain store")
         }
 
-        let sameURL = found.indexes.filter { URL(string: $0.url)?.withoutUserInfo == index }
+        let sameURL = found.indexes.filter { isSame($0.url, index) }
         if sameURL.isEmpty {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             text = trimmed.isEmpty ? entry(for: index) : trimmed + "\n\n" + entry(for: index)
@@ -76,7 +76,7 @@ public enum UVConfig {
     static func fixedIndex(_ text: String, index: URL) -> String {
         var lines = text.components(separatedBy: "\n")
         let url = usernameURL(for: index)
-        for block in scan(text).indexes.reversed() where URL(string: block.url)?.withoutUserInfo == index.withoutUserInfo {
+        for block in scan(text).indexes.reversed() where isSame(block.url, index) {
             if let line = block.explicitLine {
                 lines[line] = indent(of: lines[line]) + "explicit = true"
             } else {
@@ -85,6 +85,16 @@ public enum UVConfig {
             lines[block.urlLine!] = indent(of: lines[block.urlLine!]) + "url = \"\(url)\""
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// Ignores the username and a trailing slash, which uv ignores too.
+    private static func isSame(_ url: String, _ index: URL) -> Bool {
+        func key(_ url: URL) -> String {
+            var text = url.withoutUserInfo.absoluteString
+            while text.hasSuffix("/") { text.removeLast() }
+            return text
+        }
+        return URL(string: url).map(key) == key(index)
     }
 
     private static func usernameURL(for index: URL) -> String {

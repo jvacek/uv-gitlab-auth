@@ -172,6 +172,11 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
         #expect(try UVConfig.configure(path: path, index: index).isEmpty)
     }
 
+    @Test func matchesTheRegistryWithATrailingSlash() throws {
+        let path = try temporaryFile(native + "\n" + entry.replacingOccurrences(of: "/simple\"", with: "/simple/\""))
+        #expect(try UVConfig.configure(path: path, index: index).isEmpty)
+    }
+
     @Test func readsWindowsLineEndings() throws {
         let path = try temporaryFile((native + "\n" + entry).replacingOccurrences(of: "\n", with: "\r\n"))
         #expect(try UVConfig.configure(path: path, index: index).isEmpty)
