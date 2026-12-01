@@ -28,10 +28,7 @@ public enum UVConfig {
     }
 
     public static func entry(for index: URL) -> String {
-        let url = index.withoutUserInfo.absoluteString.replacingOccurrences(
-            of: "://", with: "://\(UV.username)@"
-        )
-        return "[[index]]\nname = \"\(indexName)\"\nurl = \"\(url)\"\nexplicit = true\n"
+        "[[index]]\nname = \"\(indexName)\"\nurl = \"\(usernameURL(for: index))\"\nexplicit = true\n"
     }
 
     /// Adds what's missing to the file and returns a line per change.
@@ -42,10 +39,11 @@ public enum UVConfig {
         return result.changes
     }
 
-    /// Swaps the index blocks for this registry for the entry this app needs.
-    public static func replace(path: URL, index: URL) throws {
+    /// Edits the user's own entry for this registry in place: the username goes into its URL and
+    /// it becomes explicit. Everything else in it stays as it is.
+    public static func fix(path: URL, index: URL) throws {
         let text = try String(contentsOf: path, encoding: .utf8)
-        try write(try configured(withoutIndex(text, index: index), index: index, path: path).text, to: path)
+        try write(try configured(fixedIndex(text, index: index), index: index, path: path).text, to: path)
     }
 
     static func configured(_ original: String, index: URL, path: URL) throws -> (text: String, changes: [String]) {
@@ -69,18 +67,32 @@ public enum UVConfig {
             text = trimmed.isEmpty ? entry(for: index) : trimmed + "\n\n" + entry(for: index)
             changes.append("added the \(indexName) index, which tells uv the token's username")
         } else if !sameURL.contains(where: { $0.url.contains("\(UV.username)@") && $0.explicit }) {
-            let after = try configured(withoutIndex(original, index: index), index: index, path: path).text
+            let after = try configured(fixedIndex(original, index: index), index: index, path: path).text
             throw UVConfigConflict(path: path, before: original, after: after)
         }
         return (text, changes)
     }
 
-    static func withoutIndex(_ text: String, index: URL) -> String {
+    static func fixedIndex(_ text: String, index: URL) -> String {
         var lines = text.components(separatedBy: "\n")
+        let url = usernameURL(for: index)
         for block in scan(text).indexes.reversed() where URL(string: block.url)?.withoutUserInfo == index.withoutUserInfo {
-            lines.removeSubrange(block.lines)
+            if let line = block.explicitLine {
+                lines[line] = indent(of: lines[line]) + "explicit = true"
+            } else {
+                lines.insert(indent(of: lines[block.urlLine!]) + "explicit = true", at: block.lines.upperBound)
+            }
+            lines[block.urlLine!] = indent(of: lines[block.urlLine!]) + "url = \"\(url)\""
         }
         return lines.joined(separator: "\n")
+    }
+
+    private static func usernameURL(for index: URL) -> String {
+        index.withoutUserInfo.absoluteString.replacingOccurrences(of: "://", with: "://\(UV.username)@")
+    }
+
+    private static func indent(of line: String) -> String {
+        String(line.prefix { $0 == " " || $0 == "\t" })
     }
 
     private static func write(_ text: String, to path: URL) throws {
@@ -91,6 +103,8 @@ public enum UVConfig {
     struct Index {
         var url = ""
         var explicit = false
+        var urlLine: Int?
+        var explicitLine: Int?
         /// From the [[index]] line to the last key of the block.
         var lines: Range<Int> = 0..<0
     }
@@ -145,8 +159,10 @@ public enum UVConfig {
                 if value.hasPrefix("[") && !value.contains("]") { pendingArray = value }
             case ("index", "url"):
                 scan.indexes[scan.indexes.count - 1].url = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+                scan.indexes[scan.indexes.count - 1].urlLine = number
             case ("index", "explicit"):
                 scan.indexes[scan.indexes.count - 1].explicit = value == "true"
+                scan.indexes[scan.indexes.count - 1].explicitLine = number
             default:
                 break
             }

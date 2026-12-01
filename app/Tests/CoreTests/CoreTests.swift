@@ -153,25 +153,25 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
         let conflict = try #require(throws: UVConfigConflict.self) { try UVConfig.configure(path: path, index: index) }
         #expect(conflict.diff == [
             DiffLine(.same, "preview-features = [\"native-auth\"]"),
-            DiffLine(.added, ""),
             DiffLine(.same, "[[index]]"),
-            DiffLine(.removed, "name = \"gitlab\""),
-            DiffLine(.added, "name = \"uv-gitlab-auth\""),
+            DiffLine(.same, "name = \"gitlab\""),
             DiffLine(.same, "url = \"https://__token__@gitlab.com/api/v4/groups/123/-/packages/pypi/simple\""),
             DiffLine(.added, "explicit = true"),
         ])
         #expect(try String(contentsOf: path, encoding: .utf8) == original)
     }
 
-    @Test func replacesOnlyTheConflictingIndex() throws {
+    @Test func fixesTheEntryInPlace() throws {
         let other = "[[index]]\nname = \"other\"\nurl = \"https://example.com/simple\"\n"
-        let conflicting = "[[index]]\nname = \"gitlab\"\nurl = \"https://gitlab.com/api/v4/groups/123/-/packages/pypi/simple\"\nauthenticate = \"always\"\n"
+        let conflicting = "[[index]]\nname = \"gitlab\"\nurl = \"https://gitlab.com/api/v4/groups/123/-/packages/pypi/simple\"\nauthenticate = \"always\"\nexplicit = false\n"
         let path = try temporaryFile(native + "\n" + conflicting + "\n" + other)
 
-        try UVConfig.replace(path: path, index: index)
+        try UVConfig.fix(path: path, index: index)
 
-        let result = try String(contentsOf: path, encoding: .utf8)
-        #expect(result == native + "\n\n" + other.trimmingCharacters(in: .newlines) + "\n\n" + entry)
+        let fixed = conflicting
+            .replacingOccurrences(of: "https://gitlab.com", with: "https://__token__@gitlab.com")
+            .replacingOccurrences(of: "explicit = false", with: "explicit = true")
+        #expect(try String(contentsOf: path, encoding: .utf8) == native + "\n" + fixed + "\n" + other)
         #expect(try UVConfig.configure(path: path, index: index).isEmpty)
     }
 }

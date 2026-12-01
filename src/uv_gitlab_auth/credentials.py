@@ -52,8 +52,8 @@ def configure_uv(path: Path, index_url: str) -> list[str]:
         changes.append(f"added the {INDEX_NAME} index, which tells uv the token's username")
     elif not any(i["url"] == entry_url and i.get("explicit") for i in existing):
         raise RuntimeError(
-            f"{path} already has an index for {index_url}. Replace it with this, then run again:"
-            f"\n\n{entry}"
+            f"{path} already has an index for this registry. In that [[index]] entry, set\n\n"
+            f'    url = "{entry_url}"\n    explicit = true\n\nthen run this again.'
         )
 
     if changes:

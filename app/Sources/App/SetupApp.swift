@@ -145,12 +145,12 @@ struct SetupView: View {
             LabeledContent("File") { CodeText(conflict.path.path) }
             DiffView(lines: conflict.diff)
             HStack {
-                Text("Projects list the registry themselves, so they keep working. This entry only tells uv which username the token is saved under.")
+                Text("Only these lines change. The username tells uv which keychain entry holds the token, and explicit keeps uv from searching this registry in projects that don't use it.")
                     .font(.callout).foregroundStyle(.secondary)
-                Button("Replace it") { Task { await replaceAndSave(conflict) } }
+                Button("Update it") { Task { await fixAndSave(conflict) } }
             }
         } header: {
-            Text("Your uv settings already list this registry")
+            Text("Your uv settings need two small changes")
         }
     }
 
@@ -232,10 +232,10 @@ struct SetupView: View {
         }
     }
 
-    private func replaceAndSave(_ found: UVConfigConflict) async {
+    private func fixAndSave(_ found: UVConfigConflict) async {
         guard let url = indexURL else { return }
         do {
-            try UVConfig.replace(path: found.path, index: url)
+            try UVConfig.fix(path: found.path, index: url)
             conflict = nil
             await save()
         } catch {
@@ -349,7 +349,7 @@ struct DiffView: View {
 #Preview("Conflict diff") {
     DiffView(lines: Diff.lines(
         "preview-features = [\"native-auth\"]\n\n[[index]]\nname = \"gitlab\"\nurl = \"https://__token__@gitlab.com/api/v4/groups/1/-/packages/pypi/simple\"\nauthenticate = \"always\"\n",
-        "preview-features = [\"native-auth\"]\n\n[[index]]\nname = \"uv-gitlab-auth\"\nurl = \"https://__token__@gitlab.com/api/v4/groups/1/-/packages/pypi/simple\"\nexplicit = true\n"
+        "preview-features = [\"native-auth\"]\n\n[[index]]\nname = \"gitlab\"\nurl = \"https://__token__@gitlab.com/api/v4/groups/1/-/packages/pypi/simple\"\nauthenticate = \"always\"\nexplicit = true\n"
     ))
     .padding()
     .frame(width: 520)
