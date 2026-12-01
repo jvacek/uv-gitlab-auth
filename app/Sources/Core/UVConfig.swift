@@ -124,9 +124,9 @@ public enum UVConfig {
         var table: String? = nil
         var pendingArray: String? = nil
 
-        for (number, rawLine) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+        for (number, rawLine) in text.components(separatedBy: "\n").enumerated() {
             let line = rawLine.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0]
-                .trimmingCharacters(in: .whitespaces)
+                .trimmingCharacters(in: .whitespacesAndNewlines)  // and the \r of CRLF files
             if let pending = pendingArray {
                 pendingArray = pending + line
                 if line.contains("]") {

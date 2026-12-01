@@ -172,6 +172,11 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
         #expect(try UVConfig.configure(path: path, index: index).isEmpty)
     }
 
+    @Test func readsWindowsLineEndings() throws {
+        let path = try temporaryFile((native + "\n" + entry).replacingOccurrences(of: "\n", with: "\r\n"))
+        #expect(try UVConfig.configure(path: path, index: index).isEmpty)
+    }
+
     @Test func asksBeforeEditingOtherPreviewFeatures() throws {
         let path = try temporaryFile("preview-features = [\"json-output\"]\n")
         #expect(throws: UVError.self) { try UVConfig.configure(path: path, index: index) }
