@@ -43,9 +43,12 @@ enum Lookup: Equatable {
 }
 
 struct SetupView: View {
-    private static let existingIndex = Settings.indexURL ?? Agent.LegacyCLI.indexURL
+    private static var savedIndex: URL? { Settings.indexURL ?? Agent.LegacyCLI.indexURL }
 
-    @State private var server = existingIndex.flatMap { $0.withoutUserInfo.host().map { "https://\($0)" } } ?? "https://gitlab.com"
+    /// The registry already set up, kept as state so the window catches up after Save.
+    @State private var existingIndex = savedIndex
+
+    @State private var server = savedIndex.flatMap { $0.withoutUserInfo.host().map { "https://\($0)" } } ?? "https://gitlab.com"
     @State private var token = ""
     @State private var registries: [Registry] = []
     @State private var selected: Registry?
@@ -65,7 +68,7 @@ struct SetupView: View {
 
     /// The registry Save would use: the one picked for a new token, or else the current one.
     private var indexURL: URL? {
-        pastedToken.isEmpty ? Self.existingIndex : selected?.indexURL
+        pastedToken.isEmpty ? existingIndex : selected?.indexURL
     }
 
     var body: some View {
@@ -83,7 +86,7 @@ struct SetupView: View {
             } header: {
                 Text("Token")
             } footer: {
-                Text(Self.existingIndex == nil
+                Text(existingIndex == nil
                     ? "GitLab opens with the name and scopes filled in. Any expiry works."
                     : "GitLab opens with the name and scopes filled in. Any expiry works. Leave the field empty to keep the token you already have.")
             }
@@ -119,7 +122,7 @@ struct SetupView: View {
 
     @ViewBuilder private var registrySection: some View {
         if pastedToken.isEmpty {
-            if let current = Self.existingIndex {
+            if let current = existingIndex {
                 LabeledContent("Current") { Text(current.absoluteString).truncationMode(.middle).lineLimit(1) }
             } else {
                 Text("Paste a token to find the registries it can read.").foregroundStyle(.secondary)
@@ -186,7 +189,7 @@ struct SetupView: View {
             let found = try await gitlab.registries(pastedToken)
             guard !Task.isCancelled else { return }
             registries = found
-            selected = found.first { $0.indexURL == Self.existingIndex?.withoutUserInfo } ?? found.first
+            selected = found.first { $0.indexURL == existingIndex?.withoutUserInfo } ?? found.first
             lookup = found.isEmpty ? .failed("This token can't see any group with Python packages.") : .idle
         } catch {
             if !Task.isCancelled { lookup = .failed(error.localizedDescription) }
@@ -217,6 +220,7 @@ struct SetupView: View {
             }
             try uv.storeToken(token, index: url)
             Settings.indexURL = url
+            existingIndex = url
             try? FileManager.default.removeItem(at: Settings.rescueFile)
             Agent.LegacyCLI.remove()
             try Agent.enable()
