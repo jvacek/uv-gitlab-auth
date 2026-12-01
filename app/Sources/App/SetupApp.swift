@@ -118,6 +118,8 @@ struct SetupView: View {
         .formStyle(.grouped)
         .task { await refresh() }
         .task(id: "\(server)\n\(token)") { await findRegistries() }
+        // A conflict is about one registry; picking another must not leave Save disabled.
+        .onChange(of: indexURL) { _ in conflict = nil }
     }
 
     @ViewBuilder private var registrySection: some View {
