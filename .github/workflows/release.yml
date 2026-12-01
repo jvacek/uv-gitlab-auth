@@ -1,4 +1,4 @@
-name: App release
+name: Release
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
 
 # Each release replaces the appcast and the cask, so two must never run at once.
 concurrency:
-  group: app-release
+  group: release
   cancel-in-progress: false
 
 jobs:
@@ -32,23 +32,21 @@ jobs:
             echo "::error::$GITHUB_REF_NAME isn't on main. Releases only come from main."
             exit 1
           fi
-          if ! grep -qx "## $VERSION" app/CHANGELOG.md; then
-            echo "::error::app/CHANGELOG.md has no '## $VERSION' section. Add one, then tag again."
+          if ! grep -qx "## $VERSION" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## $VERSION' section. Add one, then tag again."
             exit 1
           fi
           # The section for this version, for the GitHub release and Sparkle's update window.
           awk -v heading="## $VERSION" '
             /^## / { if (found) exit; found = ($0 == heading); next }
             found { print }
-          ' app/CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Build
-        working-directory: app
         run: scripts/bundle.sh "$VERSION"
 
       - name: Zip and sign the update for Sparkle
-        working-directory: app
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: |
@@ -63,7 +61,6 @@ jobs:
             dist
 
       - name: Publish the GitHub release
-        working-directory: app
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -74,13 +71,13 @@ jobs:
         env:
           TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
         run: |
-          SHA=$(shasum -a 256 app/dist/uv-gitlab-auth.zip | cut -d' ' -f1)
+          SHA=$(shasum -a 256 dist/uv-gitlab-auth.zip | cut -d' ' -f1)
           eval "$(ssh-agent -s)"
           ssh-add - <<< "$TAP_DEPLOY_KEY"
           git clone git@github.com:jvacek/homebrew-tap.git tap
           mkdir -p tap/Casks
           sed -e "s/@VERSION@/$VERSION/" -e "s/@SHA256@/$SHA/" -e '/^# The release workflow/d' \
-            app/packaging/uv-gitlab-auth.rb > tap/Casks/uv-gitlab-auth.rb
+            packaging/uv-gitlab-auth.rb > tap/Casks/uv-gitlab-auth.rb
           cd tap
           git add Casks
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds "uv GitLab Auth.app" into app/build, ad-hoc signed.
+# Builds "uv GitLab Auth.app" into build/, ad-hoc signed.
 # Usage: scripts/bundle.sh <version>
 set -euo pipefail
 

@@ -6,11 +6,8 @@ on:
   pull_request:
 
 jobs:
-  app:
+  test:
     runs-on: xcode-27
-    defaults:
-      run:
-        working-directory: app
     steps:
       - uses: actions/checkout@v7
       - run: swift test

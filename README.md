@@ -94,10 +94,9 @@ The setup window shows what the last run did and has a **Renew now** button.
 ## Development
 
 ```shell
-cd app
 swift test
 scripts/bundle.sh 0.0.0   # builds "build/uv GitLab Auth.app"
 ```
 
 Releases come from `app-v*` tags on main. Each one needs a matching section in
-[`app/CHANGELOG.md`](app/CHANGELOG.md).
+[`CHANGELOG.md`](CHANGELOG.md).

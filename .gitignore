@@ -1,5 +1,5 @@
-app/.build/
-app/build/
-app/dist/
+.build/
+build/
+dist/
 .swiftpm/
 *~lock~
