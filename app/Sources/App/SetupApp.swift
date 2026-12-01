@@ -63,7 +63,8 @@ struct SetupView: View {
     private var gitlab: GitLab? {
         let text = server.trimmingCharacters(in: .whitespaces)
         let url = URL(string: text.contains("://") ? text : "https://\(text)")
-        return url?.host() == nil ? nil : url.map(GitLab.init(server:))
+        guard let url, url.host() != nil else { return nil }
+        return try? GitLab(server: url)
     }
 
     /// The registry Save would use: the one picked for a new token, or else the current one.
@@ -73,8 +74,12 @@ struct SetupView: View {
 
     var body: some View {
         Form {
-            Section("GitLab") {
+            Section {
                 TextField("Server", text: $server, prompt: Text("https://gitlab.com"))
+            } header: {
+                Text("GitLab")
+            } footer: {
+                if gitlab == nil { Text("Enter the https address of a GitLab server.").foregroundStyle(.red) }
             }
 
             Section {

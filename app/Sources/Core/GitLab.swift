@@ -32,6 +32,7 @@ public struct RotatedToken: Sendable {
 
 public enum GitLabError: Error, LocalizedError {
     case notARegistryURL(String)
+    case notHTTPS(String)
     case tokenRejected
     case http(status: Int, body: String)
 
@@ -39,6 +40,8 @@ public enum GitLabError: Error, LocalizedError {
         switch self {
         case .notARegistryURL(let url):
             "\(url) is not a GitLab package registry URL: there's no /api/v4/ in it."
+        case .notHTTPS(let url):
+            "\(url) doesn't use https, so the token would travel unencrypted."
         case .tokenRejected:
             "GitLab rejected the token. It was revoked, expired or renewed on another machine."
         case .http(let status, let body):
@@ -56,12 +59,14 @@ public protocol TokenAPI: Sendable {
 public struct GitLab: TokenAPI {
     public let api: URL
 
-    public init(server: URL) {
+    public init(server: URL) throws {
+        guard server.scheme == "https" else { throw GitLabError.notHTTPS(server.withoutUserInfo.absoluteString) }
         api = server.withoutUserInfo.appending(path: "api/v4")
     }
 
     public init(indexURL: URL) throws {
         let index = indexURL.withoutUserInfo
+        guard index.scheme == "https" else { throw GitLabError.notHTTPS(index.absoluteString) }
         guard let range = index.absoluteString.range(of: "/api/v4/") else {
             throw GitLabError.notARegistryURL(index.absoluteString)
         }

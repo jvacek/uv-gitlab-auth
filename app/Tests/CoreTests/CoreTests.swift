@@ -35,6 +35,11 @@ func temporaryFile(_ content: String? = nil) throws -> URL {
         #expect(gitlab.newTokenURL.absoluteString.hasPrefix("https://git.example.com:8443/gitlab/-/user_settings/"))
     }
 
+    @Test func refusesPlainHTTP() {
+        #expect(throws: GitLabError.self) { try GitLab(server: URL(string: "http://gitlab.com")!) }
+        #expect(throws: GitLabError.self) { try GitLab(indexURL: URL(string: "http://gitlab.com/api/v4/groups/1/-/packages/pypi/simple")!) }
+    }
+
     @Test func rejectsOtherRegistries() {
         #expect(throws: GitLabError.self) { try GitLab(indexURL: URL(string: "https://pypi.org/simple")!) }
     }
