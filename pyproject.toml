@@ -1,0 +1,28 @@
+[project]
+name = "uv-gitlab-auth"
+version = "0.1.0"
+description = "Keep uv logged in to a GitLab package registry with a personal access token that rotates itself."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+uv-gitlab-auth = "uv_gitlab_auth.cli:main"
+
+[project.urls]
+Repository = "https://github.com/jvacek/uv-gitlab-auth"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
