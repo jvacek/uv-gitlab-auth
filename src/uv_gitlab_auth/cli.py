@@ -94,6 +94,11 @@ def cmd_login(args: argparse.Namespace) -> None:
     RESCUE_PATH.unlink(missing_ok=True)
 
     print(f"Saved {info.name} to the keychain. It renews itself from now on.")
+    launchd.notify("This is where you'll hear about it if your GitLab token can't be renewed.")
+    print(
+        "Sent a test notification. If macOS asks, allow notifications for Script Editor:"
+        " that's how it shows notifications for this tool."
+    )
 
 
 def cmd_rotate(args: argparse.Namespace) -> None:
