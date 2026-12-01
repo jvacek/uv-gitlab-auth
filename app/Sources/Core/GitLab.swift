@@ -151,7 +151,9 @@ public struct GitLab: TokenAPI {
             throw GitLabError.http(status: status, body: "redirected to \(location). Use that address instead.")
         }
         guard (200..<300).contains(status) else {
-            throw GitLabError.http(status: status, body: String(decoding: data, as: UTF8.self))
+            // Error pages can be whole HTML documents; this ends up in the window and the log.
+            let body = String(decoding: data.prefix(300), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            throw GitLabError.http(status: status, body: body)
         }
         return try JSONSerialization.jsonObject(with: data)
     }
