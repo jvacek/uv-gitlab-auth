@@ -68,9 +68,13 @@ public struct GitLab: TokenAPI {
         api = URL(string: String(index.absoluteString[..<range.lowerBound]) + "/api/v4")!
     }
 
+    /// The address people open in a browser, with any port and path the instance lives under.
+    public var server: String {
+        String(api.absoluteString.dropLast("/api/v4".count))
+    }
+
     public var newTokenURL: URL {
-        let web = api.absoluteString.replacingOccurrences(of: "/api/v4", with: "")
-        return URL(string: "\(web)/-/user_settings/personal_access_tokens?name=uv-gitlab-auth&scopes=read_api,self_rotate")!
+        URL(string: "\(server)/-/user_settings/personal_access_tokens?name=uv-gitlab-auth&scopes=read_api,self_rotate")!
     }
 
     /// The topmost groups the token can see that have Python packages.

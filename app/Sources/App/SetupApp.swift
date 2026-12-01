@@ -48,7 +48,7 @@ struct SetupView: View {
     /// The registry already set up, kept as state so the window catches up after Save.
     @State private var existingIndex = savedIndex
 
-    @State private var server = savedIndex.flatMap { $0.withoutUserInfo.host().map { "https://\($0)" } } ?? "https://gitlab.com"
+    @State private var server = savedIndex.flatMap { try? GitLab(indexURL: $0).server } ?? "https://gitlab.com"
     @State private var token = ""
     @State private var registries: [Registry] = []
     @State private var selected: Registry?
