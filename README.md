@@ -40,9 +40,6 @@ url = "https://gitlab.com/api/v4/groups/<group-id>/-/packages/pypi/simple"
 authenticate = "always"
 ```
 
-If you used the old command-line version, the app fills in its registry, and removes its launch
-agent when you save. You can then run `uv tool uninstall uv-gitlab-auth`.
-
 ## What Save changes
 
 - **The token** goes into the macOS keychain through `uv auth login`.

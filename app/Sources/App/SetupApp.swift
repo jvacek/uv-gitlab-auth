@@ -43,7 +43,7 @@ enum Lookup: Equatable {
 }
 
 struct SetupView: View {
-    private static var savedIndex: URL? { Settings.indexURL ?? Agent.LegacyCLI.indexURL }
+    private static var savedIndex: URL? { Settings.indexURL }
 
     /// The registry already set up, kept as state so the window catches up after Save.
     @State private var existingIndex = savedIndex
@@ -237,7 +237,6 @@ struct SetupView: View {
             Settings.indexURL = url
             existingIndex = url
             try? FileManager.default.removeItem(at: Settings.rescueFile)
-            Agent.LegacyCLI.remove()
             try Agent.enable()
             agent = Agent.State.current
             if await Notifier.requestPermission() {
