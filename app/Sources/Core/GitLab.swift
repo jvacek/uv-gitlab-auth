@@ -116,6 +116,17 @@ public struct GitLab: TokenAPI {
         return RotatedToken(token: new, expiresAt: (body["expires_at"] as? String).flatMap(Day.parse) ?? expiresAt)
     }
 
+    /// Keeps nothing on disk, and follows no redirects: the token header would go along to
+    /// wherever they lead.
+    private static let session = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
+
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest
+        ) async -> URLRequest? { nil }
+    }
+
     private func request(
         _ method: String, _ path: String, token: String, form: String? = nil
     ) async throws -> Any {
@@ -126,9 +137,14 @@ public struct GitLab: TokenAPI {
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             request.httpBody = Data(form.utf8)
         }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let (data, response) = try await Self.session.data(for: request)
+        let http = response as? HTTPURLResponse
+        let status = http?.statusCode ?? 0
         if status == 401 { throw GitLabError.tokenRejected }
+        if (300..<400).contains(status) {
+            let location = http?.value(forHTTPHeaderField: "Location") ?? "another address"
+            throw GitLabError.http(status: status, body: "redirected to \(location). Use that address instead.")
+        }
         guard (200..<300).contains(status) else {
             throw GitLabError.http(status: status, body: String(decoding: data, as: UTF8.self))
         }
