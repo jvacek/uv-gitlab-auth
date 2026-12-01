@@ -117,6 +117,18 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
         let permissions = try FileManager.default.attributesOfItem(atPath: rescue.path)[.posixPermissions] as? Int
         #expect(permissions == 0o600)
     }
+
+    @Test func refusesToRunTwiceAtOnce() async throws {
+        let api = FakeAPI(expires: "2027-01-01")
+        let renewer = Renewer(api: api, store: FakeStore(), index: index, rescueFile: rescue)
+        try FileManager.default.createDirectory(at: rescue.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let other = open(renewer.lockFile.path, O_CREAT | O_RDWR, 0o600)
+        defer { close(other) }
+        #expect(flock(other, LOCK_EX | LOCK_NB) == 0)
+
+        await #expect(throws: RenewalInProgress.self) { try await renewer.run(today: today) }
+        #expect(api.rotatedTo.isEmpty)
+    }
 }
 
 @Suite struct Config {

@@ -38,6 +38,8 @@ public final class BackgroundRun: NSObject, SPUUpdaterDelegate {
             case .renewed(let expiresAt):
                 Settings.recordRun("renewed the token, it now expires \(Day.format(expiresAt))")
             }
+        } catch is RenewalInProgress {
+            Settings.recordRun("skipped, another renewal was running")
         } catch let error as URLError {
             // Offline runs stay quiet; the next run tries again.
             Settings.recordRun("couldn't reach GitLab (\(error.localizedDescription))")

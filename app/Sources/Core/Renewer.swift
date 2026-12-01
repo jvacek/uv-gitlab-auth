@@ -5,6 +5,10 @@ public enum RenewalOutcome: Equatable, Sendable {
     case renewed(expiresAt: Date)
 }
 
+public struct RenewalInProgress: Error, LocalizedError {
+    public var errorDescription: String? { "Another renewal is running. Try again in a minute." }
+}
+
 public struct Renewer: Sendable {
     public static let renewWhenDaysLeft = 60
     public static let newLifetimeDays = 180
@@ -31,7 +35,17 @@ public struct Renewer: Sendable {
         return Day.between(today, expiresAt) <= renewWhenDaysLeft
     }
 
+    /// Held for the whole run. Rotating a token another run already rotated makes GitLab revoke
+    /// every token in its family, so two runs must never overlap.
+    var lockFile: URL { rescueFile.deletingLastPathComponent().appending(path: "renew.lock") }
+
     public func run(today: Date, force: Bool = false) async throws -> RenewalOutcome {
+        try FileManager.default.createDirectory(at: lockFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let lock = open(lockFile.path, O_CREAT | O_RDWR, 0o600)
+        guard lock >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(lock) }
+        guard flock(lock, LOCK_EX | LOCK_NB) == 0 else { throw RenewalInProgress() }
+
         let token = try store.readToken(index: index)
         let info = try await api.tokenInfo(token)
         guard force || Self.isDue(info, today: today) else {
