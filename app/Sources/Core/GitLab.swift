@@ -105,10 +105,11 @@ public struct GitLab: TokenAPI {
             "POST", "personal_access_tokens/self/rotate", token: token,
             form: "expires_at=\(Day.format(expiresAt))"
         ) as? [String: Any] ?? [:]
-        guard let new = body["token"] as? String,
-              let expiry = (body["expires_at"] as? String).flatMap(Day.parse)
-        else { throw GitLabError.http(status: 200, body: "unexpected rotate response") }
-        return RotatedToken(token: new, expiresAt: expiry)
+        // The old token is already revoked, so keep the new one even if the rest looks off.
+        guard let new = body["token"] as? String else {
+            throw GitLabError.http(status: 200, body: "unexpected rotate response")
+        }
+        return RotatedToken(token: new, expiresAt: (body["expires_at"] as? String).flatMap(Day.parse) ?? expiresAt)
     }
 
     private func request(
