@@ -58,7 +58,11 @@ public struct Renewer: Sendable {
         } catch {
             // GitLab already revoked the old token, so losing this one would lock the user out.
             try FileManager.default.createDirectory(at: rescueFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-            FileManager.default.createFile(atPath: rescueFile.path, contents: Data(new.token.utf8), attributes: [.posixPermissions: 0o600])
+            guard FileManager.default.createFile(
+                atPath: rescueFile.path, contents: Data(new.token.utf8), attributes: [.posixPermissions: 0o600]
+            ) else {
+                throw UVError(message: "\(error.localizedDescription) The renewed token couldn't be saved anywhere, so create a new one on GitLab.")
+            }
             throw error
         }
         return .renewed(expiresAt: new.expiresAt)
