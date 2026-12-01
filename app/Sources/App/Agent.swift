@@ -41,8 +41,12 @@ enum Agent {
             let launchctl = Process()
             launchctl.executableURL = URL(filePath: "/bin/launchctl")
             launchctl.arguments = ["bootout", "gui/\(getuid())/\(label)"]
-            try? launchctl.run()
-            launchctl.waitUntilExit()
+            do {
+                try launchctl.run()
+                launchctl.waitUntilExit()
+            } catch {
+                log.error("launchctl bootout failed: \(error, privacy: .public)")
+            }
             try? FileManager.default.removeItem(at: plist)
             try? FileManager.default.removeItem(at: config)
             log.info("Removed the CLI's launch agent")
