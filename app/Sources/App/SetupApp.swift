@@ -57,6 +57,7 @@ struct SetupView: View {
     @State private var status: TokenStatus?
     @State private var message: (text: String, isError: Bool)?
     @State private var busy = false
+    @State private var agent = Agent.State.current
 
     private var pastedToken: String { token.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -109,7 +110,7 @@ struct SetupView: View {
             }
 
             HStack {
-                if Agent.service.status == .requiresApproval {
+                if agent == .requiresApproval {
                     Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
                 }
                 Spacer()
@@ -122,6 +123,10 @@ struct SetupView: View {
         }
         .formStyle(.grouped)
         .task { await refresh() }
+        // Approving the agent in System Settings happens outside the app; catch up on return.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            agent = Agent.State.current
+        }
         .task(id: "\(server)\n\(token)") { await findRegistries() }
         // A conflict is about one registry; picking another must not leave Save disabled.
         .onChange(of: indexURL) { _ in conflict = nil }
@@ -173,7 +178,10 @@ struct SetupView: View {
                 LabeledContent("Expires", value: status.expires)
                 LabeledContent("Renews from", value: status.renewsFrom)
             }
-            LabeledContent("Background renewal", value: Agent.statusText)
+            LabeledContent("Background renewal") {
+                Label(agent.text, systemImage: agent.isOK ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(agent.isOK ? Color.secondary : Color.orange)
+            }
             LabeledContent("Last check", value: Settings.lastRun ?? "Not yet")
         }
     }
@@ -231,12 +239,15 @@ struct SetupView: View {
             try? FileManager.default.removeItem(at: Settings.rescueFile)
             Agent.LegacyCLI.remove()
             try Agent.enable()
+            agent = Agent.State.current
             if await Notifier.requestPermission() {
                 await Notifier.post("This is where you'll hear about it if your GitLab token can't be renewed.")
             }
             self.token = ""
             let changed = changes.map { "\n\(UVConfig.defaultPath.path): \($0)." }.joined()
-            message = ("Saved. The token renews itself from now on.\(changed)", false)
+            message = agent.isOK
+                ? ("Saved. The token renews itself from now on.\(changed)", false)
+                : ("Saved, but background renewal isn't running: \(agent.text)\(changed)", true)
             await refresh()
         } catch {
             message = (error.localizedDescription, true)
@@ -282,6 +293,7 @@ struct SetupView: View {
     }
 
     private func refresh() async {
+        agent = Agent.State.current
         guard let url = Settings.indexURL else { return }
         guard let uv = UV.find() else {
             status = TokenStatus(error: "uv isn't installed.")
