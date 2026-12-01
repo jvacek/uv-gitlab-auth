@@ -4,45 +4,32 @@ Keep [uv](https://docs.astral.sh/uv/) logged in to a private GitLab package regi
 renewing a token by hand.
 
 GitLab personal access tokens always expire, at most a year after you create them. When yours
-does, `uv sync` starts failing with a 401 and you go through the setup again. This tool stores
-your token in the macOS keychain through uv's own credential store, and a small launch agent
-renews it with GitLab's [self-rotation API](https://docs.gitlab.com/api/personal_access_tokens/#rotate-a-personal-access-token)
+does, `uv sync` starts failing with a 401 and you go through the setup again. This macOS app
+stores your token in the keychain through uv's own credential store, and renews it in the
+background with GitLab's [self-rotation API](https://docs.gitlab.com/api/personal_access_tokens/#rotate-a-personal-access-token)
 before it runs out. The token stays personal: it expires, it shows up in your GitLab settings, and
 blocking your account revokes it.
 
 macOS only.
 
-## macOS app (preview)
-
-[`app/`](app) holds a macOS app that does the same job with a setup window instead of a
-terminal. It finds the registry from your token, renews in the background as a login item,
-sends notifications under its own name, and updates itself with Sparkle. It will replace the
-command-line tool once it's released:
-
-```shell
-brew install --cask jvacek/tap/uv-gitlab-auth
-```
-
-The app isn't signed with an Apple Developer ID yet.
-
 ## Setup
 
-1. Install the tool:
+1. Install the app:
 
    ```shell
-   uv tool install git+https://github.com/jvacek/uv-gitlab-auth
+   brew install --cask jvacek/tap/uv-gitlab-auth
    ```
 
-2. Log in with your registry's simple index URL:
+   It isn't signed with an Apple Developer ID yet. The cask removes the quarantine flag so it
+   still opens.
 
-   ```shell
-   uv-gitlab-auth login https://gitlab.com/api/v4/groups/<group-id>/-/packages/pypi/simple
-   ```
+2. Open **uv GitLab Auth**, enter your GitLab server and click **Create a token on GitLab…**.
+   GitLab opens with the name and the `read_api` and `self_rotate` scopes filled in. (GitLab only
+   lets admins create these tokens through the API, so this one click stays manual.) Any expiry
+   date works: if it's less than 60 days away, the first run swaps the token for one that lasts
+   180 days.
 
-   It opens GitLab's new token page with the name and the `read_api` and `self_rotate` scopes
-   filled in, then asks you to paste the token. (GitLab only lets admins create these tokens
-   through the API, so this one click stays manual.) Any expiry date works: if it's less than
-   60 days away, the first run swaps the token for one that lasts 180 days.
+3. Paste the token, pick the registry from the ones it can read, and click **Save**.
 
 That's it. Projects keep their index URL as it is, without credentials:
 
@@ -53,7 +40,10 @@ url = "https://gitlab.com/api/v4/groups/<group-id>/-/packages/pypi/simple"
 authenticate = "always"
 ```
 
-## What login changes
+If you used the old command-line version, the app fills in its registry, and removes its launch
+agent when you save. You can then run `uv tool uninstall uv-gitlab-auth`.
+
+## What Save changes
 
 - **The token** goes into the macOS keychain through `uv auth login`.
 - **`~/.config/uv/uv.toml`** gets two settings:
@@ -71,33 +61,29 @@ authenticate = "always"
   there because uv looks up keychain entries by username and URL, and a project's index URL has
   no username. This entry gives uv the username for that URL in every project. Because it's
   `explicit`, uv never searches it for packages, so projects that don't use the registry are
-  unaffected.
-- **A launch agent** in `~/Library/LaunchAgents` renews the token.
+  unaffected. If your uv.toml already lists the registry, the setup window shows the lines it
+  would change before touching them.
+- **A login item** renews the token. macOS may ask you to allow it in System Settings › Login
+  Items.
 
 ## How renewal works
 
-The launch agent runs `uv-gitlab-auth rotate` every day at 10:00 and at every login. Each run
-checks the token's expiry date. When 60 days or fewer are left, it rotates the token to a new one
-that is valid for 180 days and saves that to the keychain. Every other run does nothing. A Mac can
-stay off for about four months before the token runs out.
+The app runs in the background every day at 10:00 and at every login. Each run checks the
+token's expiry date. When 60 days or fewer are left, it rotates the token to a new one that is
+valid for 180 days and saves that to the keychain. Every other run does nothing. A Mac can stay
+off for about four months before the token runs out. The same run installs app updates through
+Sparkle.
 
 If a renewal fails, you get a notification. Offline runs fail quietly and try again the next day.
-
-```shell
-uv-gitlab-auth status        # the token, its expiry and whether renewal is scheduled
-uv-gitlab-auth rotate --force
-uv-gitlab-auth uninstall     # stop renewing; the token stays in the keychain
-```
-
-The log is at `~/Library/Logs/uv-gitlab-auth.log`.
+The setup window shows what the last run did and has a **Renew now** button.
 
 ## Things to know
 
 - **Use one token per machine.** Rotation revokes the old token, and GitLab revokes every token in
   the chain when an old one is used again. Two machines sharing a token would lock each other out.
 - **The new token is saved straight away.** GitLab revokes the old token the moment it rotates, so
-  if the keychain write fails, the new token goes to `~/.config/uv-gitlab-auth/unsaved-token`
-  (readable only by you). `status` tells you how to load it.
+  if the keychain write fails, the new token goes to
+  `~/Library/Application Support/uv-gitlab-auth/unsaved-token` (readable only by you).
 - **Other tools can read the token from the keychain** instead of an environment variable, for
   example to pass it to a Docker build as a secret:
 
@@ -111,6 +97,10 @@ The log is at `~/Library/Logs/uv-gitlab-auth.log`.
 ## Development
 
 ```shell
-uv run pytest
-uv run ruff check . && uv run ruff format .
+cd app
+swift test
+scripts/bundle.sh 0.0.0   # builds "build/uv GitLab Auth.app"
 ```
+
+Releases come from `app-v*` tags on main. Each one needs a matching section in
+[`app/CHANGELOG.md`](app/CHANGELOG.md).
