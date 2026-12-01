@@ -3,3 +3,7 @@ __pycache__/
 dist/
 .pytest_cache/
 .ruff_cache/
+app/.build/
+app/build/
+app/dist/
+.swiftpm/

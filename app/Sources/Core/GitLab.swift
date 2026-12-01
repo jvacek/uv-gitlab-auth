@@ -1,0 +1,173 @@
+import Foundation
+
+public struct TokenInfo: Sendable, Equatable {
+    public let name: String
+    public let scopes: Set<String>
+    public let expiresAt: Date?
+
+    public init(name: String, scopes: Set<String>, expiresAt: Date?) {
+        self.name = name
+        self.scopes = scopes
+        self.expiresAt = expiresAt
+    }
+
+    public var missingScopes: [String] {
+        var missing: [String] = []
+        if scopes.isDisjoint(with: ["read_api", "api"]) { missing.append("read_api") }
+        if scopes.isDisjoint(with: ["self_rotate", "api"]) { missing.append("self_rotate") }
+        return missing
+    }
+}
+
+/// A group's PyPI registry, which also serves the packages of its subgroups.
+public struct Registry: Hashable, Sendable {
+    public let group: String
+    public let indexURL: URL
+}
+
+public struct RotatedToken: Sendable {
+    public let token: String
+    public let expiresAt: Date
+}
+
+public enum GitLabError: Error, LocalizedError {
+    case notARegistryURL(String)
+    case tokenRejected
+    case http(status: Int, body: String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .notARegistryURL(let url):
+            "\(url) is not a GitLab package registry URL: there's no /api/v4/ in it."
+        case .tokenRejected:
+            "GitLab rejected the token. It was revoked, expired or renewed on another machine."
+        case .http(let status, let body):
+            "GitLab answered with HTTP \(status): \(body)"
+        }
+    }
+}
+
+/// The token endpoints of the GitLab instance that serves a package registry.
+public protocol TokenAPI: Sendable {
+    func tokenInfo(_ token: String) async throws -> TokenInfo
+    func rotate(_ token: String, expiresAt: Date) async throws -> RotatedToken
+}
+
+public struct GitLab: TokenAPI {
+    public let api: URL
+
+    public init(server: URL) {
+        api = server.withoutUserInfo.appending(path: "api/v4")
+    }
+
+    public init(indexURL: URL) throws {
+        let index = indexURL.withoutUserInfo
+        guard let range = index.absoluteString.range(of: "/api/v4/") else {
+            throw GitLabError.notARegistryURL(index.absoluteString)
+        }
+        api = URL(string: String(index.absoluteString[..<range.lowerBound]) + "/api/v4")!
+    }
+
+    public var newTokenURL: URL {
+        let web = api.absoluteString.replacingOccurrences(of: "/api/v4", with: "")
+        return URL(string: "\(web)/-/user_settings/personal_access_tokens?name=uv-gitlab-auth&scopes=read_api,self_rotate")!
+    }
+
+    /// The topmost groups the token can see that have Python packages.
+    public func registries(_ token: String) async throws -> [Registry] {
+        let groups = try await request("GET", "groups?min_access_level=10&per_page=100", token: token) as? [[String: Any]] ?? []
+        let sorted = groups
+            .compactMap { g in (g["id"] as? Int).flatMap { id in (g["full_path"] as? String).map { (id, $0) } } }
+            .sorted { $0.1 < $1.1 }
+
+        var found: [Registry] = []
+        for (id, path) in sorted where !found.contains(where: { path.hasPrefix($0.group + "/") }) {
+            let packages = try await request("GET", "groups/\(id)/packages?package_type=pypi&per_page=1", token: token) as? [Any] ?? []
+            if !packages.isEmpty {
+                found.append(Registry(group: path, indexURL: api.appending(path: "groups/\(id)/-/packages/pypi/simple")))
+            }
+        }
+        return found
+    }
+
+    public func tokenInfo(_ token: String) async throws -> TokenInfo {
+        let body = try await request("GET", "personal_access_tokens/self", token: token) as? [String: Any] ?? [:]
+        return TokenInfo(
+            name: body["name"] as? String ?? "",
+            scopes: Set(body["scopes"] as? [String] ?? []),
+            expiresAt: (body["expires_at"] as? String).flatMap(Day.parse)
+        )
+    }
+
+    /// Swaps the token for a new one. GitLab revokes the old token immediately.
+    public func rotate(_ token: String, expiresAt: Date) async throws -> RotatedToken {
+        let body = try await request(
+            "POST", "personal_access_tokens/self/rotate", token: token,
+            form: "expires_at=\(Day.format(expiresAt))"
+        ) as? [String: Any] ?? [:]
+        guard let new = body["token"] as? String,
+              let expiry = (body["expires_at"] as? String).flatMap(Day.parse)
+        else { throw GitLabError.http(status: 200, body: "unexpected rotate response") }
+        return RotatedToken(token: new, expiresAt: expiry)
+    }
+
+    private func request(
+        _ method: String, _ path: String, token: String, form: String? = nil
+    ) async throws -> Any {
+        var request = URLRequest(url: URL(string: "\(api.absoluteString)/\(path)")!, timeoutInterval: 30)
+        request.httpMethod = method
+        request.setValue(token, forHTTPHeaderField: "PRIVATE-TOKEN")
+        if let form {
+            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            request.httpBody = Data(form.utf8)
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 { throw GitLabError.tokenRejected }
+        guard (200..<300).contains(status) else {
+            throw GitLabError.http(status: status, body: String(decoding: data, as: UTF8.self))
+        }
+        return try JSONSerialization.jsonObject(with: data)
+    }
+}
+
+/// GitLab dates are calendar days, which this keeps as midnight UTC.
+public enum Day {
+    private static let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
+
+    public static func parse(_ text: String) -> Date? {
+        let parts = text.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    public static func format(_ date: Date) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+    }
+
+    public static func today(_ now: Date = Date()) -> Date {
+        calendar.startOfDay(for: now)
+    }
+
+    public static func adding(_ days: Int, to date: Date) -> Date {
+        calendar.date(byAdding: .day, value: days, to: date)!
+    }
+
+    public static func between(_ start: Date, _ end: Date) -> Int {
+        calendar.dateComponents([.day], from: start, to: end).day!
+    }
+}
+
+extension URL {
+    public var withoutUserInfo: URL {
+        guard var parts = URLComponents(url: self, resolvingAgainstBaseURL: false) else { return self }
+        parts.user = nil
+        parts.password = nil
+        return parts.url ?? self
+    }
+}

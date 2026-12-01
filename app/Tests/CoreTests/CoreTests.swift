@@ -1,0 +1,187 @@
+import Foundation
+import Testing
+
+@testable import Core
+
+let index = URL(string: "https://gitlab.com/api/v4/groups/123/-/packages/pypi/simple")!
+let today = Day.parse("2026-12-01")!
+
+func info(expires: String?) -> TokenInfo {
+    TokenInfo(name: "uv-laptop", scopes: ["read_api", "self_rotate"], expiresAt: expires.flatMap(Day.parse))
+}
+
+func temporaryFile(_ content: String? = nil) throws -> URL {
+    let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)/uv.toml")
+    if let content {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try content.write(to: url, atomically: true, encoding: .utf8)
+    }
+    return url
+}
+
+@Suite struct URLs {
+    @Test(arguments: [
+        ("https://gitlab.com/api/v4/groups/123/-/packages/pypi/simple", "https://gitlab.com/api/v4"),
+        ("https://__token__@gitlab.com/api/v4/groups/123/-/packages/pypi/simple", "https://gitlab.com/api/v4"),
+        ("https://git.example.com:8443/gitlab/api/v4/projects/7/packages/pypi/simple", "https://git.example.com:8443/gitlab/api/v4"),
+    ])
+    func apiURL(index: String, expected: String) throws {
+        #expect(try GitLab(indexURL: URL(string: index)!).api.absoluteString == expected)
+    }
+
+    @Test func rejectsOtherRegistries() {
+        #expect(throws: GitLabError.self) { try GitLab(indexURL: URL(string: "https://pypi.org/simple")!) }
+    }
+}
+
+@Suite struct Scopes {
+    @Test(arguments: [
+        (["read_api", "self_rotate"], [String]()),
+        (["api"], []),
+        (["read_api"], ["self_rotate"]),
+        (["self_rotate", "read_repository"], ["read_api"]),
+    ])
+    func missingScopes(scopes: [String], missing: [String]) {
+        #expect(TokenInfo(name: "t", scopes: Set(scopes), expiresAt: nil).missingScopes == missing)
+    }
+}
+
+@Suite struct Due {
+    @Test(arguments: [
+        ("2027-06-01", false),
+        ("2027-01-31", false),
+        ("2027-01-30", true),
+        ("2026-12-02", true),
+    ])
+    func renewsWithin60DaysOfExpiry(expires: String, due: Bool) {
+        #expect(Renewer.isDue(info(expires: expires), today: today) == due)
+    }
+
+    @Test func neverRenewsATokenWithoutExpiry() {
+        #expect(!Renewer.isDue(info(expires: nil), today: today))
+    }
+}
+
+final class FakeAPI: TokenAPI, @unchecked Sendable {
+    let expires: String
+    var rotatedTo: [Date] = []
+    init(expires: String) { self.expires = expires }
+
+    func tokenInfo(_ token: String) async throws -> TokenInfo { info(expires: expires) }
+    func rotate(_ token: String, expiresAt: Date) async throws -> RotatedToken {
+        rotatedTo.append(expiresAt)
+        return RotatedToken(token: "new-token", expiresAt: expiresAt)
+    }
+}
+
+final class FakeStore: CredentialStore, @unchecked Sendable {
+    var stored: [String] = []
+    var broken = false
+    func readToken(index: URL) throws -> String { "old-token" }
+    func storeToken(_ token: String, index: URL) throws {
+        if broken { throw UVError(message: "keychain locked") }
+        stored.append(token)
+    }
+}
+
+@Suite struct Renewal {
+    let rescue = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)/unsaved-token")
+
+    @Test func skipsATokenWithTimeLeft() async throws {
+        let api = FakeAPI(expires: "2027-06-01")
+        let store = FakeStore()
+        let outcome = try await Renewer(api: api, store: store, index: index, rescueFile: rescue).run(today: today)
+        #expect(outcome == .notDue(expiresAt: Day.parse("2027-06-01")))
+        #expect(api.rotatedTo.isEmpty)
+    }
+
+    @Test func storesTheNewToken() async throws {
+        let store = FakeStore()
+        _ = try await Renewer(api: FakeAPI(expires: "2027-01-01"), store: store, index: index, rescueFile: rescue).run(today: today)
+        #expect(store.stored == ["new-token"])
+    }
+
+    @Test func forceRenewsFor180Days() async throws {
+        let api = FakeAPI(expires: "2027-06-01")
+        _ = try await Renewer(api: api, store: FakeStore(), index: index, rescueFile: rescue).run(today: today, force: true)
+        #expect(api.rotatedTo == [Day.parse("2027-05-30")!])
+    }
+
+    @Test func keepsTheNewTokenWhenTheKeychainFails() async throws {
+        let store = FakeStore()
+        store.broken = true
+        await #expect(throws: UVError.self) {
+            try await Renewer(api: FakeAPI(expires: "2027-01-01"), store: store, index: index, rescueFile: rescue).run(today: today)
+        }
+        #expect(try String(contentsOf: rescue, encoding: .utf8) == "new-token")
+        let permissions = try FileManager.default.attributesOfItem(atPath: rescue.path)[.posixPermissions] as? Int
+        #expect(permissions == 0o600)
+    }
+}
+
+@Suite struct Config {
+    let entry = UVConfig.entry(for: index)
+    let native = "preview-features = [\"native-auth\"]\n"
+
+    @Test func createsTheFile() throws {
+        let path = try temporaryFile()
+        #expect(try UVConfig.configure(path: path, index: index).count == 2)
+        #expect(try String(contentsOf: path, encoding: .utf8) == native + "\n" + entry)
+    }
+
+    @Test func keepsExistingSettings() throws {
+        let other = "[[index]]\nname = \"other\"\nurl = \"https://example.com/simple\"\n"
+        let path = try temporaryFile(other)
+        _ = try UVConfig.configure(path: path, index: index)
+        #expect(try String(contentsOf: path, encoding: .utf8) == native + other.trimmingCharacters(in: .newlines) + "\n\n" + entry)
+    }
+
+    @Test(arguments: ["preview-features = [\"native-auth\"]\n", "preview = true\n", "preview-features = [\n  \"json-output\",\n  \"native-auth\",\n]\n"])
+    func leavesAConfiguredFileAlone(enabled: String) throws {
+        let path = try temporaryFile(enabled + "\n" + entry)
+        #expect(try UVConfig.configure(path: path, index: index).isEmpty)
+    }
+
+    @Test func asksBeforeEditingOtherPreviewFeatures() throws {
+        let path = try temporaryFile("preview-features = [\"json-output\"]\n")
+        #expect(throws: UVError.self) { try UVConfig.configure(path: path, index: index) }
+    }
+
+    @Test func asksBeforeReplacingAnIndexForTheSameURL() throws {
+        let original = native + "[[index]]\nname = \"gitlab\"\nurl = \"https://__token__@gitlab.com/api/v4/groups/123/-/packages/pypi/simple\"\n"
+        let path = try temporaryFile(original)
+        let conflict = try #require(throws: UVConfigConflict.self) { try UVConfig.configure(path: path, index: index) }
+        #expect(conflict.diff == [
+            DiffLine(.same, "preview-features = [\"native-auth\"]"),
+            DiffLine(.added, ""),
+            DiffLine(.same, "[[index]]"),
+            DiffLine(.removed, "name = \"gitlab\""),
+            DiffLine(.added, "name = \"uv-gitlab-auth\""),
+            DiffLine(.same, "url = \"https://__token__@gitlab.com/api/v4/groups/123/-/packages/pypi/simple\""),
+            DiffLine(.added, "explicit = true"),
+        ])
+        #expect(try String(contentsOf: path, encoding: .utf8) == original)
+    }
+
+    @Test func replacesOnlyTheConflictingIndex() throws {
+        let other = "[[index]]\nname = \"other\"\nurl = \"https://example.com/simple\"\n"
+        let conflicting = "[[index]]\nname = \"gitlab\"\nurl = \"https://gitlab.com/api/v4/groups/123/-/packages/pypi/simple\"\nauthenticate = \"always\"\n"
+        let path = try temporaryFile(native + "\n" + conflicting + "\n" + other)
+
+        try UVConfig.replace(path: path, index: index)
+
+        let result = try String(contentsOf: path, encoding: .utf8)
+        #expect(result == native + "\n\n" + other.trimmingCharacters(in: .newlines) + "\n\n" + entry)
+        #expect(try UVConfig.configure(path: path, index: index).isEmpty)
+    }
+}
+
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["GITLAB_TOKEN"] != nil))
+struct LiveGitLab {
+    @Test func findsTheRegistries() async throws {
+        let token = ProcessInfo.processInfo.environment["GITLAB_TOKEN"]!
+        let registries = try await GitLab(server: URL(string: "https://gitlab.com")!).registries(token)
+        print(registries.map { "\($0.group) \($0.indexURL)" })
+        #expect(!registries.isEmpty)
+    }
+}

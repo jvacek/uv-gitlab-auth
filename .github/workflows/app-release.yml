@@ -1,0 +1,56 @@
+name: App release
+
+on:
+  push:
+    tags: ["app-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        working-directory: app
+        run: scripts/bundle.sh "${GITHUB_REF_NAME#app-v}"
+
+      - name: Zip and sign the update for Sparkle
+        working-directory: app
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          mkdir dist
+          ditto -c -k --keepParent "build/uv GitLab Auth.app" dist/uv-gitlab-auth.zip
+          echo "$SPARKLE_PRIVATE_KEY" | .build/artifacts/sparkle/Sparkle/bin/generate_appcast \
+            --ed-key-file - \
+            --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" \
+            dist
+
+      - name: Publish the GitHub release
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/uv-gitlab-auth.zip dist/appcast.xml \
+            --title "uv GitLab Auth ${GITHUB_REF_NAME#app-v}" --generate-notes
+
+      - name: Update the Homebrew cask
+        env:
+          TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#app-v}"
+          SHA=$(shasum -a 256 app/dist/uv-gitlab-auth.zip | cut -d' ' -f1)
+          eval "$(ssh-agent -s)"
+          ssh-add - <<< "$TAP_DEPLOY_KEY"
+          git clone git@github.com:jvacek/homebrew-tap.git tap
+          mkdir -p tap/Casks
+          sed -e "s/@VERSION@/$VERSION/" -e "s/@SHA256@/$SHA/" -e '/^# The release workflow/d' \
+            app/packaging/uv-gitlab-auth.rb > tap/Casks/uv-gitlab-auth.rb
+          cd tap
+          git add Casks
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "uv-gitlab-auth $VERSION"
+          git push

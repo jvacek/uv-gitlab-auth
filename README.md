@@ -12,6 +12,19 @@ blocking your account revokes it.
 
 macOS only.
 
+## macOS app (preview)
+
+[`app/`](app) holds a macOS app that does the same job with a setup window instead of a
+terminal. It finds the registry from your token, renews in the background as a login item,
+sends notifications under its own name, and updates itself with Sparkle. It will replace the
+command-line tool once it's released:
+
+```shell
+brew install --cask jvacek/tap/uv-gitlab-auth
+```
+
+The app isn't signed with an Apple Developer ID yet.
+
 ## Setup
 
 1. Install the tool:
