@@ -98,5 +98,5 @@ swift test
 scripts/bundle.sh 0.0.0   # builds "build/uv GitLab Auth.app"
 ```
 
-Releases come from `app-v*` tags on main. Each one needs a matching section in
+Releases come from `v*` tags on main. Each one needs a matching section in
 [`CHANGELOG.md`](CHANGELOG.md).

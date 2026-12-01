@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    tags: ["app-v*"]
+    tags: ["v*"]
 
 permissions:
   contents: write
@@ -23,9 +23,9 @@ jobs:
       # Before the build, so a missing changelog fails in seconds.
       - name: Check the version and the changelog
         run: |
-          VERSION="${GITHUB_REF_NAME#app-v}"
+          VERSION="${GITHUB_REF_NAME#v}"
           if ! echo "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::$GITHUB_REF_NAME isn't app-v followed by a version like 1.2.3."
+            echo "::error::$GITHUB_REF_NAME isn't v followed by a version like 1.2.3."
             exit 1
           fi
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
