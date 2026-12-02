@@ -135,6 +135,8 @@ public struct RootView: View {
             savedToken = model.currentToken()
         }
         .task(id: lookupKey) { if live { await findRegistries() } }
+        // The diff is for one registry; Update and save must not apply a fix nobody saw.
+        .onChange(of: selected) { _ in conflict = nil }
         // Login Items changes happen in System Settings; catch up on return.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if live { Task { await model.refreshAgent() } }
