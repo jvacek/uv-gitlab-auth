@@ -182,7 +182,23 @@ public struct RootView: View {
     // MARK: Parts
 
     @ViewBuilder private var header: some View {
-        if model.index == nil {
+        // Signed in but no token yet. Without this, Switch… keeps showing the old setup's green check.
+        if hosted, signedIn != nil {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "arrow.right.circle.fill")
+                    .font(.title)
+                    .foregroundStyle(.tint)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.busy || lookup == .searching ? "Finishing setup…" : "One step left").font(.headline)
+                    Text(conflict != nil
+                         ? "Check the changes to uv.toml below, then click Update uv.toml. uv isn't set up until you do."
+                         : "Pick the registry uv should use, then click Set up uv. uv isn't set up until you do.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+        } else if model.index == nil {
             HStack(spacing: 12) {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
@@ -363,6 +379,9 @@ public struct RootView: View {
             registries = found
             selected = found.first { $0.indexURL == model.index?.withoutUserInfo } ?? found.first
             lookup = found.isEmpty ? .failed("This token can't see any group with Python packages.") : .idle
+            // Right after signing in with only one registry to pick, there's nothing left to ask.
+            // A uv.toml that needs a look stops the save and shows its changes.
+            if found.count == 1, signedIn != nil, tokenInUse == signedIn?.token { await save() }
         } catch {
             if !Task.isCancelled { lookup = .failed(error.localizedDescription) }
         }
