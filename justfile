@@ -44,7 +44,7 @@ release version:
     git fetch origin main
     [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || { echo "main isn't in sync with origin/main" >&2; exit 1; }
     grep -qx "## {{ version }}" CHANGELOG.md || { echo "CHANGELOG.md has no '## {{ version }}' section" >&2; exit 1; }
-    git tag "v{{ version }}"
+    git tag -m "v{{ version }}" "v{{ version }}"
     git push origin "v{{ version }}"
 
 # Remove build output
