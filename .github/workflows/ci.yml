@@ -12,3 +12,35 @@ jobs:
       - uses: actions/checkout@v7
       - run: swift test
       - run: scripts/bundle.sh 0.0.0
+      # Zipped with ditto, as upload-artifact would flatten the symlinks in Sparkle.framework.
+      - run: ditto -c -k --keepParent "build/uv GitLab Auth.app" app.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app
+          path: app.zip
+
+  # Built with the newest Xcode, so check the app still starts on the oldest macOS runners have.
+  launch:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: app
+      - run: ditto -x -k app.zip .
+      - name: Launch the app and check it's still running
+        run: |
+          sw_vers
+          "uv GitLab Auth.app/Contents/MacOS/uv-gitlab-auth" > app.log 2>&1 &
+          pid=$!
+          sleep 15
+          if ! kill -0 "$pid" 2>/dev/null; then
+            wait "$pid" || echo "::error::The app exited with status $? on $(sw_vers -productVersion)."
+            cat app.log
+            exit 1
+          fi
+          kill "$pid"
