@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds "uv GitLab Auth.app" into build/, ad-hoc signed.
+# Builds "uv GitLab Auth.app" into build/, ad-hoc signed, and zips it to build/uv-gitlab-auth.zip.
 # Usage: scripts/bundle.sh <version>
 set -euo pipefail
 
@@ -70,4 +70,6 @@ cat > "$APP/Contents/Library/LaunchAgents/$ID.renew.plist" <<EOF
 EOF
 
 codesign --force --deep --sign - "$APP"
+# ditto, as zip and upload-artifact would flatten the symlinks in Sparkle.framework.
+ditto -c -k --keepParent "$APP" build/uv-gitlab-auth.zip
 echo "$APP"

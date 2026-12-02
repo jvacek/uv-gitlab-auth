@@ -46,12 +46,12 @@ jobs:
       - name: Build
         run: scripts/bundle.sh "$VERSION"
 
-      - name: Zip and sign the update for Sparkle
+      - name: Sign the update for Sparkle
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: |
           mkdir dist
-          ditto -c -k --keepParent "build/uv GitLab Auth.app" dist/uv-gitlab-auth.zip
+          mv build/uv-gitlab-auth.zip dist/
           # generate_appcast picks up notes named like the archive.
           cp "$RUNNER_TEMP/notes.md" dist/uv-gitlab-auth.md
           echo "$SPARKLE_PRIVATE_KEY" | .build/artifacts/sparkle/Sparkle/bin/generate_appcast \
