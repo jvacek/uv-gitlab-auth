@@ -89,7 +89,7 @@ final class Model: ObservableObject {
             }
             switch agent {
             case .running where lastCheckIsStale:
-                return Health(tone: .warning, title: "Renewal hasn't run since \(Day.format(lastCheck!))",
+                return Health(tone: .warning, title: "Renewal hasn't run since \(lastCheck!.formatted(date: .abbreviated, time: .omitted))",
                               detail: "macOS stopped starting it.", fix: .restartRenewal)
             case .cantStart:
                 return Health(tone: .warning, title: "macOS won't start renewal", detail: "The token won't renew.", fix: .restartRenewal)
