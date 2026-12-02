@@ -99,12 +99,6 @@ struct ActionBar<Content: View>: View {
     }
 }
 
-extension TokenState {
-    var isOK: Bool {
-        if case .ok = self { true } else { false }
-    }
-}
-
 extension Health.Tone {
     var symbol: String {
         switch self {

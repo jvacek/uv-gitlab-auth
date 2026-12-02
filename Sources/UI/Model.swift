@@ -10,6 +10,10 @@ enum TokenState: Equatable {
     case rescued
     case failed(String)
     case noUV
+
+    var isOK: Bool {
+        if case .ok = self { true } else { false }
+    }
 }
 
 /// The one-line verdict the status screen leads with, and the button that fixes it.

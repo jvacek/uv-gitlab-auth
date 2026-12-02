@@ -99,8 +99,6 @@ enum Agent {
                 self = printOutput.contains("job state = spawn failed") ? .cantStart : .running
             }
         }
-
-        var isOK: Bool { self == .running }
     }
 
     @discardableResult
