@@ -52,11 +52,14 @@ jobs:
         run: |
           mkdir dist
           mv build/uv-gitlab-auth.zip dist/
+          # Sparkle only shows this version's notes, so link the rest for anyone skipping versions.
+          CHANGELOG_URL="https://github.com/$GITHUB_REPOSITORY/blob/main/CHANGELOG.md"
           # generate_appcast picks up notes named like the archive.
-          cp "$RUNNER_TEMP/notes.md" dist/uv-gitlab-auth.md
+          { cat "$RUNNER_TEMP/notes.md"; printf '\n[All release notes](%s)\n' "$CHANGELOG_URL"; } > dist/uv-gitlab-auth.md
           echo "$SPARKLE_PRIVATE_KEY" | .build/artifacts/sparkle/Sparkle/bin/generate_appcast \
             --ed-key-file - \
             --embed-release-notes \
+            --full-release-notes-url "$CHANGELOG_URL" \
             --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" \
             dist
 
