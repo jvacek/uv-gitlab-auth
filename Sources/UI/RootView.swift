@@ -48,7 +48,12 @@ public struct RootView: View {
     }
 
     private var pastedToken: String { token.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var tokenInUse: String? { pastedToken.isEmpty ? savedToken : pastedToken }
+    private var tokenInUse: String? {
+        if !pastedToken.isEmpty { return pastedToken }
+        // The saved token belongs to the saved server. Never send it to another one.
+        guard let index = model.index, let saved = try? GitLab(indexURL: index), saved.api == gitlab?.api else { return nil }
+        return savedToken
+    }
 
     private var gitlab: GitLab? {
         let text = server.trimmingCharacters(in: .whitespaces)
