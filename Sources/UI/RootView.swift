@@ -3,7 +3,7 @@ import Core
 import ServiceManagement
 import SwiftUI
 
-public let windowSize = CGSize(width: 420, height: 440)
+let windowSize = CGSize(width: 420, height: 440)
 
 enum Lookup: Equatable {
     case idle
@@ -126,6 +126,7 @@ public struct RootView: View {
             }
             .disabled(model.busy)
         }
+        .frame(width: windowSize.width, height: windowSize.height)
         .task {
             guard live else { return }
             await model.refresh()
@@ -313,30 +314,24 @@ private let previewRegistries = [
 
 #Preview("New") {
     RootView(model: Model(index: nil, token: .loading))
-        .frame(width: windowSize.width, height: windowSize.height)
 }
 
 #Preview("New, token checked") {
     RootView(model: Model(index: nil, token: .loading), registries: previewRegistries)
-        .frame(width: windowSize.width, height: windowSize.height)
 }
 
 #Preview("Signed in") {
     RootView(model: Model(index: previewIndex, token: .ok(expiresAt: previewExpiry)), registries: previewRegistries)
-        .frame(width: windowSize.width, height: windowSize.height)
 }
 
 #Preview("Off in Login Items") {
     RootView(model: Model(index: previewIndex, token: .ok(expiresAt: previewExpiry), agent: .disabled), registries: previewRegistries)
-        .frame(width: windowSize.width, height: windowSize.height)
 }
 
 #Preview("Token rejected") {
     RootView(model: Model(index: previewIndex, token: .failed(GitLabError.tokenRejected.localizedDescription)))
-        .frame(width: windowSize.width, height: windowSize.height)
 }
 
 #Preview("Outside Applications") {
     RootView(model: Model(index: previewIndex, token: .ok(expiresAt: previewExpiry), agent: .off, mayInstallAgent: false))
-        .frame(width: windowSize.width, height: windowSize.height)
 }

@@ -13,7 +13,7 @@ public struct SetupApp: App {
 
     public var body: some Scene {
         Window("uv GitLab Auth", id: "setup") {
-            RootView().frame(width: windowSize.width, height: windowSize.height)
+            RootView()
         }
         .windowResizability(.contentSize)
         .commands {
