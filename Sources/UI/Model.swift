@@ -166,11 +166,37 @@ final class Model: ObservableObject {
     func save(token: String, index url: URL, registryName: String) async throws {
         busy = true
         defer { busy = false }
-        let uv = try UV.locate()
         let info = try await GitLab(indexURL: url).tokenInfo(token)
         if let missing = Self.missingScopes(info) { throw AppError(message: missing) }
+        try await store(index: url, registryName: registryName) { token }
+    }
+
+    /// Like `save(token:)`, with a token created with the OAuth token from signing in. The OAuth
+    /// token is revoked once the new token is saved; until then Update and save can still use it.
+    func save(signedIn oauth: String, app: OAuthApp, index url: URL, registryName: String) async throws {
+        busy = true
+        defer { busy = false }
+        let gitlab = try GitLab(indexURL: url)
+        try await store(index: url, registryName: registryName) {
+            try await gitlab.createToken(
+                oauth, description: Self.tokenDescription,
+                expiresAt: Day.adding(Renewer.newLifetimeDays, to: Day.today())
+            ).token
+        }
+        do { try await app.revoke(oauth) } catch { log.error("Couldn't revoke the OAuth token: \(error.localizedDescription, privacy: .public)") }
+    }
+
+    /// One token per Mac, so the description says which Mac this one is for.
+    static var tokenDescription: String {
+        let mac = Host.current().localizedName ?? "a Mac"
+        return "uv access to the private package registry from \(mac). Renewed automatically by uv GitLab Auth."
+    }
+
+    /// `token` runs once uv.toml is in order, so a uv.toml that needs a look first doesn't cost a new token.
+    private func store(index url: URL, registryName: String, token: () async throws -> String) async throws {
+        let uv = try UV.locate()
         try UVConfig.configure(path: UVConfig.defaultPath, index: url)
-        try uv.storeToken(token, index: url)
+        try uv.storeToken(try await token(), index: url)
         Settings.indexURL = url
         Settings.registryName = registryName
         index = url
@@ -255,6 +281,6 @@ final class Model: ObservableObject {
 
     static func missingScopes(_ info: TokenInfo) -> String? {
         guard !info.missingScopes.isEmpty else { return nil }
-        return "This token is missing the \(info.missingScopes.joined(separator: " and ")) scope. Create a new one."
+        return "This token is missing \(info.missingScopes.joined(separator: ", ")). Create a new one."
     }
 }

@@ -23,9 +23,15 @@ The token stays personal: it shows up in your GitLab settings and blocking your 
 brew install --cask jvacek/tap/uv-gitlab-auth
 ```
 
-Open the app, enter your GitLab server and click **Create…** to make a token with the right scopes.
-Paste it, pick a registry and click **Save**. Projects then point at the registry without
-credentials:
+Open the app and pick where your registry lives:
+
+- **GitLab.com**: click **Sign in…** and approve in the browser. On **Save**, the app creates a
+  fine-grained token for uv that can only read packages, list your groups and renew itself, then
+  drops the sign-in.
+- **Self-hosted**: enter your server and click **Create…** to make a token with the right scopes, then
+  paste it.
+
+Pick a registry and click **Save**. Projects then point at the registry without credentials:
 
 ```toml
 [[tool.uv.index]]

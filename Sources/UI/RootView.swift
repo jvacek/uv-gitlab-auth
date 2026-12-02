@@ -17,9 +17,13 @@ public struct RootView: View {
     /// Off in previews, which must not touch the network, launchd or the keychain.
     private let live: Bool
 
+    /// gitlab.com, where the user signs in, or a self-hosted server, where they paste a token.
+    @State private var hosted: Bool
     @State private var server: String
     /// A newly pasted token. Empty means keep the one in the keychain.
     @State private var token = ""
+    /// The account signed in to just now, whose OAuth token creates the token on Save.
+    @State private var signedIn: SignedIn?
     @State private var lookup = Lookup.idle
     @State private var registries: [Registry] = []
     @State private var selected: Registry?
@@ -30,37 +34,49 @@ public struct RootView: View {
 
     public init() {
         _model = StateObject(wrappedValue: Model())
-        _server = State(initialValue: Settings.indexURL.flatMap { try? GitLab(indexURL: $0).server } ?? "https://gitlab.com")
+        let saved = Settings.indexURL.flatMap { try? GitLab(indexURL: $0).server }
+        _hosted = State(initialValue: saved == nil || saved == Self.gitLabCom)
+        _server = State(initialValue: saved ?? "")
         live = true
     }
 
     /// Fixed state with registries already found, for previews.
-    init(model: Model, registries: [Registry] = []) {
+    init(model: Model, registries: [Registry] = [], hosted: Bool = true, signedIn: String? = nil) {
         _model = StateObject(wrappedValue: model)
-        _server = State(initialValue: "https://gitlab.com")
+        _hosted = State(initialValue: hosted)
+        _server = State(initialValue: hosted ? "" : "https://gitlab.example.com")
+        _signedIn = State(initialValue: signedIn.map { SignedIn(token: "", username: $0) })
         _registries = State(initialValue: registries)
         _selected = State(initialValue: registries.first { $0.indexURL == model.index } ?? registries.first)
         _checked = State(initialValue: "https://gitlab.com\n")
         live = false
     }
 
-    private var pastedToken: String { token.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private static let gitLabCom = OAuthApp.gitLabCom.server.absoluteString
+
+    /// A token from this session: the OAuth token on gitlab.com, the pasted one on a server.
+    private var newToken: String? {
+        if hosted { return signedIn?.token }
+        let pasted = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        return pasted.isEmpty ? nil : pasted
+    }
+
     private var tokenInUse: String? {
-        if !pastedToken.isEmpty { return pastedToken }
+        if let newToken { return newToken }
         // The saved token belongs to the saved server. Never send it to another one.
         guard let index = model.index, let saved = try? GitLab(indexURL: index), saved.api == gitlab?.api else { return nil }
         return model.savedToken
     }
 
     private var gitlab: GitLab? {
-        let text = server.trimmingCharacters(in: .whitespaces)
+        let text = hosted ? Self.gitLabCom : server.trimmingCharacters(in: .whitespaces)
         let url = URL(string: text.contains("://") ? text : "https://\(text)")
         guard let url, url.host() != nil else { return nil }
         return try? GitLab(server: url)
     }
 
     private var hasChanges: Bool {
-        !pastedToken.isEmpty || (selected != nil && selected?.indexURL != model.index?.withoutUserInfo)
+        newToken != nil || (selected != nil && selected?.indexURL != model.index?.withoutUserInfo)
     }
 
     public var body: some View {
@@ -68,14 +84,28 @@ public struct RootView: View {
             Section { header }
 
             Section {
-                TextField("Server", text: $server, prompt: Text("https://gitlab.com"))
-                LabeledContent("Token") {
-                    HStack {
-                        SecureField("Token", text: $token, prompt: Text(model.index == nil ? "glpat-…" : "Saved"))
-                            .labelsHidden()
-                            .frame(minWidth: 200)
-                        Button("Create…") { createToken() }
-                            .disabled(gitlab == nil)
+                Picker("GitLab", selection: $hosted) {
+                    Text("GitLab.com").tag(true)
+                    Text("Self-hosted").tag(false)
+                }
+                .pickerStyle(.segmented)
+                if hosted {
+                    LabeledContent("Account") {
+                        HStack {
+                            Text(account).foregroundStyle(.secondary)
+                            Button(signedIn == nil && tokenInUse == nil ? "Sign in…" : "Switch…") { signIn() }
+                        }
+                    }
+                } else {
+                    TextField("Server", text: $server, prompt: Text("https://gitlab.example.com"))
+                    LabeledContent("Token") {
+                        HStack {
+                            SecureField("Token", text: $token, prompt: Text(tokenInUse == nil ? "glpat-…" : "Saved"))
+                                .labelsHidden()
+                                .frame(minWidth: 200)
+                            Button("Create…") { createToken() }
+                                .disabled(gitlab == nil)
+                        }
                     }
                 }
                 tokenCheck
@@ -93,7 +123,9 @@ public struct RootView: View {
             } footer: {
                 if gitlab == nil {
                     Footnote("Enter an https address.", color: .red)
-                } else if model.index == nil {
+                } else if hosted, signedIn != nil {
+                    Footnote("Save creates a token for uv on your account.")
+                } else if !hosted, model.index == nil {
                     Footnote("Any token expiry works.")
                 }
             }
@@ -189,6 +221,11 @@ public struct RootView: View {
         }
     }
 
+    private var account: String {
+        if let signedIn { return "@\(signedIn.username)" }
+        return tokenInUse == nil ? "" : "Token saved"
+    }
+
     @ViewBuilder private var lastCheck: some View {
         if let lastCheck = model.lastCheck {
             Text(lastCheck.formatted(date: .abbreviated, time: .shortened))
@@ -238,7 +275,7 @@ public struct RootView: View {
 
     private func perform(_ fix: Health.Fix) {
         switch fix {
-        case .newToken: createToken()
+        case .newToken: hosted ? signIn() : createToken()
         case .saveRescued: Task { await model.saveRescued() }
         case .approveLoginItem: SMAppService.openSystemSettingsLoginItems()
         case .turnOnRenewal, .restartRenewal: Task { await model.restartRenewal() }
@@ -249,10 +286,20 @@ public struct RootView: View {
 
     private func createToken() {
         guard let gitlab else { return }
-        // One token per Mac, so the description says which Mac this one is for.
-        let mac = Host.current().localizedName ?? "a Mac"
-        let description = "uv access to the private package registry from \(mac). Renewed automatically by uv GitLab Auth."
-        NSWorkspace.shared.open(gitlab.newTokenURL(description: description))
+        NSWorkspace.shared.open(gitlab.newTokenURL(description: Model.tokenDescription))
+    }
+
+    private func signIn() {
+        guard let gitlab else { return }
+        model.notice = nil
+        Task {
+            do {
+                guard let token = try await BrowserSignIn.run(SignIn(app: .gitLabCom)) else { return }
+                signedIn = SignedIn(token: token, username: try await gitlab.username(token))
+            } catch {
+                model.notice = .error(error)
+            }
+        }
     }
 
     private func save() async {
@@ -263,7 +310,12 @@ public struct RootView: View {
                 try UVConfig.fix(path: conflict.path, index: registry.indexURL)
                 self.conflict = nil
             }
-            try await model.save(token: tokenInUse, index: registry.indexURL, registryName: registry.group)
+            if hosted, let signedIn {
+                try await model.save(signedIn: signedIn.token, app: .gitLabCom, index: registry.indexURL, registryName: registry.group)
+                self.signedIn = nil
+            } else {
+                try await model.save(token: tokenInUse, index: registry.indexURL, registryName: registry.group)
+            }
             token = ""
         } catch let found as UVConfigConflict {
             conflict = found
@@ -272,7 +324,7 @@ public struct RootView: View {
         }
     }
 
-    private var lookupKey: String { "\(server)\n\(tokenInUse ?? "")" }
+    private var lookupKey: String { "\(gitlab?.api.absoluteString ?? "")\n\(tokenInUse ?? "")" }
 
     private func findRegistries() async {
         guard lookupKey != checked else { return }
@@ -289,8 +341,8 @@ public struct RootView: View {
 
         lookup = .searching
         do {
-            let info = try await gitlab.tokenInfo(tokenInUse)
-            if let missing = Model.missingScopes(info) {
+            // An OAuth token isn't an access token, and Save creates one with the right permissions.
+            if tokenInUse != signedIn?.token, let missing = Model.missingScopes(try await gitlab.tokenInfo(tokenInUse)) {
                 lookup = .failed(missing)
                 return
             }
@@ -305,6 +357,11 @@ public struct RootView: View {
     }
 }
 
+struct SignedIn: Equatable {
+    let token: String
+    let username: String
+}
+
 private let previewIndex = URL(string: "https://gitlab.com/api/v4/groups/1/-/packages/pypi/simple")!
 private let previewExpiry = Day.adding(180, to: Day.today())
 private let previewRegistries = [
@@ -316,8 +373,12 @@ private let previewRegistries = [
     RootView(model: Model(index: nil, token: .loading))
 }
 
-#Preview("New, token checked") {
-    RootView(model: Model(index: nil, token: .loading), registries: previewRegistries)
+#Preview("New, signed in") {
+    RootView(model: Model(index: nil, token: .loading), registries: previewRegistries, signedIn: "jdoe")
+}
+
+#Preview("New, self-hosted") {
+    RootView(model: Model(index: nil, token: .loading), registries: previewRegistries, hosted: false)
 }
 
 #Preview("Signed in") {
