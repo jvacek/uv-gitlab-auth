@@ -107,44 +107,47 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
 @Suite struct Renewal {
     let rescue = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)/unsaved-token")
 
+    func renewer(_ api: FakeAPI = FakeAPI(expires: "2027-01-01"), store: FakeStore = FakeStore()) -> Renewer {
+        Renewer(api: api, store: store, index: index, rescueFile: rescue)
+    }
+
+    func expectOnlyUserCanRead(_ url: URL) throws {
+        let permissions = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+        #expect(permissions == 0o600)
+    }
+
     @Test func skipsATokenWithTimeLeft() async throws {
         let api = FakeAPI(expires: "2027-06-01")
-        let store = FakeStore()
-        let outcome = try await Renewer(api: api, store: store, index: index, rescueFile: rescue).run(today: today)
+        let outcome = try await renewer(api).run(today: today)
         #expect(outcome == .notDue(expiresAt: Day.parse("2027-06-01")))
         #expect(api.rotatedTo.isEmpty)
     }
 
     @Test func storesTheNewToken() async throws {
         let store = FakeStore()
-        _ = try await Renewer(api: FakeAPI(expires: "2027-01-01"), store: store, index: index, rescueFile: rescue).run(today: today)
+        _ = try await renewer(store: store).run(today: today)
         #expect(store.stored == ["new-token"])
     }
 
     @Test func forceRenewsFor180Days() async throws {
         let api = FakeAPI(expires: "2027-06-01")
-        _ = try await Renewer(api: api, store: FakeStore(), index: index, rescueFile: rescue).run(today: today, force: true)
+        _ = try await renewer(api).run(today: today, force: true)
         #expect(api.rotatedTo == [Day.parse("2027-05-30")!])
     }
 
     @Test func keepsTheNewTokenWhenTheKeychainFails() async throws {
         let store = FakeStore()
         store.broken = true
-        await #expect(throws: AppError.self) {
-            try await Renewer(api: FakeAPI(expires: "2027-01-01"), store: store, index: index, rescueFile: rescue).run(today: today)
-        }
+        await #expect(throws: AppError.self) { try await renewer(store: store).run(today: today) }
         #expect(try String(contentsOf: rescue, encoding: .utf8) == "new-token")
-        let permissions = try FileManager.default.attributesOfItem(atPath: rescue.path)[.posixPermissions] as? Int
-        #expect(permissions == 0o600)
+        try expectOnlyUserCanRead(rescue)
     }
 
     /// The background run keeps URLError quiet as "offline", which a dropped rotate must not be.
     @Test func reportsAConnectionDroppedWhileRotating() async throws {
         let api = FakeAPI(expires: "2027-01-01")
         api.rotateError = URLError(.timedOut)
-        await #expect(throws: AppError.self) {
-            try await Renewer(api: api, store: FakeStore(), index: index, rescueFile: rescue).run(today: today)
-        }
+        await #expect(throws: AppError.self) { try await renewer(api).run(today: today) }
     }
 
     @Test func replacesAnOlderRescueFileAndLocksItDown() throws {
@@ -153,13 +156,12 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
                                        attributes: [.posixPermissions: 0o644])
         #expect(Renewer.writePrivately("new-token", to: rescue))
         #expect(try String(contentsOf: rescue, encoding: .utf8) == "new-token")
-        let permissions = try FileManager.default.attributesOfItem(atPath: rescue.path)[.posixPermissions] as? Int
-        #expect(permissions == 0o600)
+        try expectOnlyUserCanRead(rescue)
     }
 
     @Test func refusesToRunTwiceAtOnce() async throws {
         let api = FakeAPI(expires: "2027-01-01")
-        let renewer = Renewer(api: api, store: FakeStore(), index: index, rescueFile: rescue)
+        let renewer = renewer(api)
         try FileManager.default.createDirectory(at: rescue.deletingLastPathComponent(), withIntermediateDirectories: true)
         let other = open(renewer.lockFile.path, O_CREAT | O_RDWR, 0o600)
         defer { close(other) }
