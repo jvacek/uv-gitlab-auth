@@ -26,8 +26,11 @@ public enum Settings {
 
     /// Before 0.4 runs were kept as text that starts with the date, like "2 Dec 2026 at 1:13: nothing to do".
     private static var legacyLastRun: Date? {
-        guard let text = defaults.string(forKey: "lastRun"),
-              let date = text.components(separatedBy: ": ").first else { return nil }
+        defaults.string(forKey: "lastRun").flatMap(legacyRunDate)
+    }
+
+    static func legacyRunDate(_ text: String) -> Date? {
+        guard let date = text.components(separatedBy: ": ").first else { return nil }
         return try? Date(date, strategy: Date.FormatStyle(date: .abbreviated, time: .shortened))
     }
 

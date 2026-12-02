@@ -31,9 +31,8 @@ public struct RootView: View {
     @State private var showProject = false
 
     public init() {
-        let model = Model()
-        _model = StateObject(wrappedValue: model)
-        _server = State(initialValue: model.index.flatMap { try? GitLab(indexURL: $0).server } ?? "https://gitlab.com")
+        _model = StateObject(wrappedValue: Model())
+        _server = State(initialValue: Settings.indexURL.flatMap { try? GitLab(indexURL: $0).server } ?? "https://gitlab.com")
         live = true
     }
 

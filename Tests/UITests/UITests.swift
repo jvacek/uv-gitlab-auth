@@ -1,0 +1,76 @@
+import Foundation
+import Testing
+
+@testable import UI
+
+let index = URL(string: "https://gitlab.com/api/v4/groups/123/-/packages/pypi/simple")!
+
+func daysAgo(_ days: Int) -> Date { Date().addingTimeInterval(-Double(days) * 86400) }
+
+@MainActor @Suite struct Verdicts {
+    @Test(arguments: [
+        (TokenState.noUV, Agent.State.running, Health.Tone.bad, Health.Fix?.some(.installUV)),
+        (.failed("rejected"), .running, .bad, .newToken),
+        (.rescued, .running, .warning, .saveRescued),
+        (.ok(expiresAt: nil), .running, .good, nil),
+        (.ok(expiresAt: nil), .cantStart, .warning, .restartRenewal),
+        (.ok(expiresAt: nil), .notLoaded, .warning, .restartRenewal),
+        (.ok(expiresAt: nil), .disabled, .warning, .approveLoginItem),
+        (.ok(expiresAt: nil), .off, .warning, .turnOnRenewal),
+    ])
+    func verdict(token: TokenState, agent: Agent.State, tone: Health.Tone, fix: Health.Fix?) {
+        let health = Model(index: index, token: token, agent: agent).health
+        #expect(health?.tone == tone)
+        #expect(health?.fix == fix)
+    }
+
+    @Test func waitsForTheToken() {
+        #expect(Model(index: index, token: .loading).health == nil)
+    }
+
+    @Test(arguments: [(nil, false), (0, false), (1, false), (5, true)])
+    func staleCheck(daysAgo days: Int?, stale: Bool) {
+        let health = Model(index: index, token: .ok(expiresAt: nil), agent: .running, lastCheck: days.map(daysAgo)).health
+        #expect(health?.fix == (stale ? .restartRenewal : nil))
+    }
+}
+
+@Suite struct LaunchdState {
+    let label = Agent.label
+
+    @Test func disabledInLoginItems() {
+        let list = "disabled services = {\n\t\t\"\(label)\" => disabled\n\t}"
+        #expect(Agent.State(disabledList: list, printStatus: 0, printOutput: "") == .disabled)
+    }
+
+    @Test func enabledAndLoaded() {
+        let list = "disabled services = {\n\t\t\"\(label)\" => enabled\n\t}"
+        #expect(Agent.State(disabledList: list, printStatus: 0, printOutput: "state = not running") == .running)
+    }
+
+    @Test func otherJobDisabled() {
+        let list = "\"\(label).other\" => disabled"
+        #expect(Agent.State(disabledList: list, printStatus: 0, printOutput: "") == .running)
+    }
+
+    @Test func notLoaded() {
+        #expect(Agent.State(disabledList: "", printStatus: 113, printOutput: "Could not find service") == .notLoaded)
+    }
+
+    @Test func spawnFailed() {
+        #expect(Agent.State(disabledList: "", printStatus: 0, printOutput: "\tjob state = spawn failed\n") == .cantStart)
+    }
+}
+
+@Suite struct LegacyLastRun {
+    @Test func readsTheDateItWrote() throws {
+        let written = Date(timeIntervalSince1970: 1_796_000_000)
+        let text = "\(written.formatted(date: .abbreviated, time: .shortened)): nothing to do, the token expires never"
+        let read = try #require(Settings.legacyRunDate(text))
+        #expect(abs(read.timeIntervalSince(written)) < 60)
+    }
+
+    @Test func ignoresText() {
+        #expect(Settings.legacyRunDate("nothing to do") == nil)
+    }
+}

@@ -33,14 +33,16 @@ final class Model: ObservableObject {
     /// The registry already set up, or nil before the first setup.
     @Published private(set) var index = Settings.indexURL
     @Published private(set) var token = TokenState.loading
-    @Published private(set) var agent = Agent.State.current
+    @Published private(set) var agent = Agent.State.off
     @Published private(set) var lastCheck = Settings.lastCheck
     @Published private(set) var busy = false
     @Published var notice: Notice?
 
     var registryName: String { Settings.registryName ?? index?.host() ?? "" }
 
-    init() {}
+    init() {
+        agent = Agent.State.current
+    }
 
     /// A model with fixed state, for previews.
     init(index: URL?, token: TokenState, agent: Agent.State = .running, lastCheck: Date? = Date(), notice: Notice? = nil) {

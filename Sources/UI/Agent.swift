@@ -68,10 +68,20 @@ enum Agent {
 
         static var current: State {
             guard FileManager.default.fileExists(atPath: plist.path) else { return .off }
-            if launchctl(["print-disabled", domain]).output.contains("\"\(label)\" => disabled") { return .disabled }
+            let disabled = launchctl(["print-disabled", domain]).output
             let (status, job) = launchctl(["print", "\(domain)/\(label)"])
-            guard status == 0 else { return .notLoaded }
-            return job.contains("job state = spawn failed") ? .cantStart : .running
+            return State(disabledList: disabled, printStatus: status, printOutput: job)
+        }
+
+        /// From `launchctl print-disabled` and `launchctl print` for the job.
+        init(disabledList: String, printStatus: Int32, printOutput: String) {
+            if disabledList.contains("\"\(label)\" => disabled") {
+                self = .disabled
+            } else if printStatus != 0 {
+                self = .notLoaded
+            } else {
+                self = printOutput.contains("job state = spawn failed") ? .cantStart : .running
+            }
         }
 
         var isOK: Bool { self == .running }

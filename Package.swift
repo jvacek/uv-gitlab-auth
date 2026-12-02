@@ -25,5 +25,6 @@ let package = Package(
             ]
         ),
         .testTarget(name: "CoreTests", dependencies: ["Core"]),
+        .testTarget(name: "UITests", dependencies: ["UI", "Core"]),
     ]
 )
