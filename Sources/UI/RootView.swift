@@ -31,6 +31,7 @@ public struct RootView: View {
     /// The server and token the registries were found for, so the lookup doesn't run again for them.
     @State private var checked = ""
     @State private var showProject = false
+    @State private var showScopes = false
 
     public init() {
         _model = StateObject(wrappedValue: Model())
@@ -110,6 +111,10 @@ public struct RootView: View {
                                 .frame(minWidth: 200)
                             Button("Create…") { createToken() }
                                 .disabled(gitlab == nil)
+                            Button { showScopes.toggle() } label: { Image(systemName: "info.circle") }
+                                .buttonStyle(.borderless)
+                                .help("What the token needs")
+                                .popover(isPresented: $showScopes, arrowEdge: .bottom) { scopesHelp }
                         }
                     }
                 }
@@ -242,6 +247,21 @@ public struct RootView: View {
         case .idle:
             EmptyView()
         }
+    }
+
+    /// What a pasted token needs, in the names GitLab's token form uses. Matches `TokenInfo.missingScopes`.
+    private var scopesHelp: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Legacy token").font(.headline)
+            Text("Scopes: read_api and self_rotate")
+            Text("Fine-grained token").font(.headline).padding(.top, 4)
+            Text("Group and project access: all memberships, with Package: Read and Group: Read")
+            Text("User: Group: Read, and Personal Access Token: Read and Rotate")
+            Text("Create… fills in a legacy token for you.").foregroundStyle(.secondary).padding(.top, 4)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 280, alignment: .leading)
+        .padding()
     }
 
     private var account: String {
