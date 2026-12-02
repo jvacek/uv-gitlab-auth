@@ -15,7 +15,7 @@ enum TokenState: Equatable {
 /// The one-line verdict the status screen leads with, and the button that fixes it.
 struct Health: Equatable {
     enum Tone { case good, warning, bad }
-    enum Fix { case newToken, saveRescued, approveLoginItem, turnOnRenewal, restartRenewal, installUV }
+    enum Fix { case newToken, saveRescued, approveLoginItem, turnOnRenewal, restartRenewal, showInFinder, installUV }
 
     var tone: Tone
     var title: String
@@ -37,16 +37,22 @@ final class Model: ObservableObject {
     @Published private(set) var lastCheck = Settings.lastCheck
     @Published private(set) var busy = false
     @Published var notice: Notice?
+    /// Whether this copy of the app may install the renewal job, which only one in an Applications
+    /// folder may. See `Agent.mayInstall`.
+    let mayInstallAgent: Bool
 
     var registryName: String { Settings.registryName ?? index?.host() ?? "" }
 
     init() {
         agent = Agent.State.current
+        mayInstallAgent = Agent.mayInstall
     }
 
     /// A model with fixed state, for previews.
-    init(index: URL?, token: TokenState, agent: Agent.State = .running, lastCheck: Date? = Date(), notice: Notice? = nil) {
+    init(index: URL?, token: TokenState, agent: Agent.State = .running, lastCheck: Date? = Date(),
+         mayInstallAgent: Bool = true, notice: Notice? = nil) {
         self.index = index
+        self.mayInstallAgent = mayInstallAgent
         self.token = token
         self.agent = agent
         self.lastCheck = lastCheck
@@ -73,6 +79,12 @@ final class Model: ObservableObject {
             return Health(tone: .warning, title: "Renewed token not saved",
                           detail: "The keychain refused it. It's kept on disk until you save it.", fix: .saveRescued)
         case .ok(let expiresAt):
+            // Every fix below installs the job, which this copy may not do. A job another copy
+            // installed and that works is fine, though.
+            if !mayInstallAgent, agent != .running || lastCheckIsStale {
+                return Health(tone: .warning, title: "Move the app to Applications",
+                              detail: "Renewal only runs from there.", fix: .showInFinder)
+            }
             switch agent {
             case .running where lastCheckIsStale:
                 return Health(tone: .warning, title: "Renewal hasn't run since \(Day.format(lastCheck!))",
@@ -162,7 +174,8 @@ final class Model: ObservableObject {
         try? FileManager.default.removeItem(at: Settings.rescueFile)
         // The token is saved by now. Renewal turned off in Login Items stays off, and a job launchd
         // won't load shows in the header with its fix, so neither fails the save.
-        if Agent.State.current != .disabled {
+        // A copy outside Applications may not install it, and the header says so.
+        if mayInstallAgent, Agent.State.current != .disabled {
             do { try await Agent.install() } catch { notice = Notice(text: error.localizedDescription, isError: true) }
         }
         agent = Agent.State.current

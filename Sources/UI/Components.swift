@@ -131,6 +131,7 @@ extension Health.Fix {
         case .approveLoginItem: "Open Login Items"
         case .turnOnRenewal: "Turn on renewal"
         case .restartRenewal: "Restart renewal"
+        case .showInFinder: "Show in Finder"
         case .installUV: "Install uv"
         }
     }

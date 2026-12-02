@@ -24,6 +24,17 @@ func daysAgo(_ days: Int) -> Date { Date().addingTimeInterval(-Double(days) * 86
         #expect(health?.fix == fix)
     }
 
+    @Test(arguments: [
+        (Agent.State.running, 0, Health.Fix?.none),
+        (.running, 5, .showInFinder),
+        (.off, 0, .showInFinder),
+        (.cantStart, 0, .showInFinder),
+    ])
+    func outsideApplications(agent: Agent.State, lastCheckDaysAgo days: Int, fix: Health.Fix?) {
+        let model = Model(index: index, token: .ok(expiresAt: nil), agent: agent, lastCheck: daysAgo(days), mayInstallAgent: false)
+        #expect(model.health?.fix == fix)
+    }
+
     @Test func waitsForTheToken() {
         #expect(Model(index: index, token: .loading).health == nil)
     }
@@ -59,6 +70,22 @@ func daysAgo(_ days: Int) -> Date { Date().addingTimeInterval(-Double(days) * 86
 
     @Test func spawnFailed() {
         #expect(Agent.State(disabledList: "", printStatus: 0, printOutput: "\tjob state = spawn failed\n") == .cantStart)
+    }
+}
+
+@Suite struct InstallLocation {
+    @Test(arguments: [
+        ("/Applications/uv GitLab Auth.app", false, true),
+        ("/Users/me/Applications/uv GitLab Auth.app", false, true),
+        ("/Users/me/Developer/uv-gitlab-auth/build/uv GitLab Auth.app", false, false),
+        ("/Users/me/Developer/uv-gitlab-auth/build/uv GitLab Auth.app", true, true),
+        ("/Users/me/Downloads/uv GitLab Auth.app", false, false),
+        ("/Applications Old/uv GitLab Auth.app", false, false),
+        ("/private/var/folders/x/AppTranslocation/ABC/d/uv GitLab Auth.app", false, false),
+        ("/private/var/folders/x/AppTranslocation/ABC/d/uv GitLab Auth.app", true, false),
+    ])
+    func mayInstall(bundlePath: String, allowAnyLocation: Bool, expected: Bool) {
+        #expect(Agent.mayInstall(bundlePath: bundlePath, home: "/Users/me", allowAnyLocation: allowAnyLocation) == expected)
     }
 }
 

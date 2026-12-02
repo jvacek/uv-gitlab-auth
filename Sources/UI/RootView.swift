@@ -244,6 +244,7 @@ public struct RootView: View {
         case .saveRescued: Task { await model.saveRescued() }
         case .approveLoginItem: SMAppService.openSystemSettingsLoginItems()
         case .turnOnRenewal, .restartRenewal: Task { await model.restartRenewal() }
+        case .showInFinder: NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
         case .installUV: NSWorkspace.shared.open(URL(string: "https://docs.astral.sh/uv/getting-started/installation/")!)
         }
     }
@@ -336,5 +337,10 @@ private let previewRegistries = [
 
 #Preview("Token rejected") {
     RootView(model: Model(index: previewIndex, token: .failed(GitLabError.tokenRejected.localizedDescription)))
+        .frame(width: windowSize.width, height: windowSize.height)
+}
+
+#Preview("Outside Applications") {
+    RootView(model: Model(index: previewIndex, token: .ok(expiresAt: previewExpiry), agent: .off, mayInstallAgent: false))
         .frame(width: windowSize.width, height: windowSize.height)
 }

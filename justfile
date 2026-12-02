@@ -17,6 +17,10 @@ build version="0.0.0":
 run: build
     open "{{ app }}"
 
+# Build and open it, letting this copy install the renewal job though it isn't in Applications
+run-anywhere: build
+    open "{{ app }}" --args -allowAnyLocation YES
+
 # Build and do one renewal run, as launchd would
 renew: build
     "{{ app }}/Contents/MacOS/uv-gitlab-auth" --renew

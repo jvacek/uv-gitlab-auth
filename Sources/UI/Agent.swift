@@ -30,8 +30,8 @@ enum Agent {
 
     /// Writes the job and loads it, which also runs it once. Removes the agent older versions used.
     static func install() async throws {
-        guard !isTranslocated else {
-            throw AgentError(message: "Renewal can't start from this copy. Move uv GitLab Auth to Applications and open it from there.")
+        guard mayInstall else {
+            throw AgentError(message: "Renewal only runs from the Applications folder. Move uv GitLab Auth there and open it again.")
         }
         if oldService.status != .notRegistered { try? await oldService.unregister() }
         try FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -43,15 +43,30 @@ enum Agent {
         }
     }
 
-    /// A quarantined app opened from Downloads or a disk image runs from a random read-only copy
-    /// that macOS deletes later. A job pointing there would stop running.
-    private static var isTranslocated: Bool { Bundle.main.bundlePath.contains("/AppTranslocation/") }
+    /// The job runs the app from where it was when the job was installed, so only a copy in an
+    /// Applications folder may install it. A copy anywhere else still opens; it just leaves the job
+    /// alone. That keeps a build in a repo from taking renewal over from the installed app.
+    /// Launch with `-allowAnyLocation YES` to let such a copy install the job anyway.
+    static var mayInstall: Bool {
+        mayInstall(
+            bundlePath: Bundle.main.bundlePath,
+            home: FileManager.default.homeDirectoryForCurrentUser.path,
+            allowAnyLocation: UserDefaults.standard.bool(forKey: "allowAnyLocation")
+        )
+    }
+
+    static func mayInstall(bundlePath: String, home: String, allowAnyLocation: Bool) -> Bool {
+        // A quarantined app opened from Downloads or a disk image runs from a random read-only copy
+        // that macOS deletes later. Not even the override may point the job there.
+        guard !bundlePath.contains("/AppTranslocation/") else { return false }
+        return allowAnyLocation || ["/Applications/", "\(home)/Applications/"].contains { bundlePath.hasPrefix($0) }
+    }
 
     /// Installs the job again when it isn't loaded or points somewhere else, like after the app moved.
     /// Returns whether it tried.
     static func repairIfNeeded() async -> Bool {
         let state = State.current
-        guard !isTranslocated, state != .disabled, state != .running || NSDictionary(contentsOf: plist) != job else { return false }
+        guard mayInstall, state != .disabled, state != .running || NSDictionary(contentsOf: plist) != job else { return false }
         do { try await install() } catch { log.error("\(error.localizedDescription, privacy: .public)") }
         return true
     }
