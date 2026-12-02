@@ -123,17 +123,18 @@ final class Model: ObservableObject {
     /// Reads where renewal stands, after quietly fixing a job that isn't loaded or points at an
     /// old copy of the app.
     func refreshAgent() async {
-        // Opening the window and the app becoming active both land here at launch. Two installs at
-        // once make the second launchctl bootstrap fail.
-        if index != nil, !repairing {
-            repairing = true
-            await Agent.repairIfNeeded()
-            repairing = false
+        // This runs every time the app comes to the front, and each install starts a renewal run,
+        // so it installs at most once per launch. A job that stays broken waits for Restart renewal.
+        // The flag is set before the await because opening the window and the app becoming active
+        // both land here at launch, and a second bootstrap at the same time fails.
+        if index != nil, !repaired {
+            repaired = true
+            repaired = await Agent.repairIfNeeded()
         }
         agent = Agent.State.current
     }
 
-    private var repairing = false
+    private var repaired = false
 
     /// The token uv uses now, for keeping it while switching registry.
     func currentToken() -> String? {

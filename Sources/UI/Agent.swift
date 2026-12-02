@@ -48,10 +48,12 @@ enum Agent {
     private static var isTranslocated: Bool { Bundle.main.bundlePath.contains("/AppTranslocation/") }
 
     /// Installs the job again when it isn't loaded or points somewhere else, like after the app moved.
-    static func repairIfNeeded() async {
+    /// Returns whether it tried.
+    static func repairIfNeeded() async -> Bool {
         let state = State.current
-        guard !isTranslocated, state != .disabled, state != .running || NSDictionary(contentsOf: plist) != job else { return }
+        guard !isTranslocated, state != .disabled, state != .running || NSDictionary(contentsOf: plist) != job else { return false }
         do { try await install() } catch { log.error("\(error.localizedDescription, privacy: .public)") }
+        return true
     }
 
     /// Where the daily renewal stands, from the job file, Login Items and launchd itself.
