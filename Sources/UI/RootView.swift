@@ -118,8 +118,14 @@ public struct RootView: View {
                         }
                     }
                 }
-                tokenCheck
-                if lookup == .idle, !registries.isEmpty {
+                if case .failed(let reason) = lookup {
+                    Label(reason, systemImage: "xmark.circle.fill").foregroundStyle(.red)
+                }
+                if lookup == .searching {
+                    LabeledContent("Registry") {
+                        HStack { ProgressView().controlSize(.small); Text("Checking…") }
+                    }
+                } else if lookup == .idle, !registries.isEmpty {
                     Picker("Registry", selection: $selected) {
                         ForEach(registries, id: \.self) { Text($0.group).tag(Optional($0)) }
                     }
@@ -235,17 +241,6 @@ public struct RootView: View {
             }
         } else {
             HStack { ProgressView().controlSize(.small); Text("Checking…") }
-        }
-    }
-
-    @ViewBuilder private var tokenCheck: some View {
-        switch lookup {
-        case .searching:
-            HStack { ProgressView().controlSize(.small); Text("Checking…") }
-        case .failed(let reason):
-            Label(reason, systemImage: "xmark.circle.fill").foregroundStyle(.red)
-        case .idle:
-            EmptyView()
         }
     }
 
