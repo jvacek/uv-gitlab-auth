@@ -52,7 +52,14 @@ public struct Renewer: Sendable {
             return .notDue(expiresAt: info.expiresAt)
         }
 
-        let new = try await api.rotate(token, expiresAt: Day.adding(Self.newLifetimeDays, to: today))
+        let new: RotatedToken
+        do {
+            new = try await api.rotate(token, expiresAt: Day.adding(Self.newLifetimeDays, to: today))
+        } catch let error as URLError {
+            // GitLab may have rotated the token before the connection dropped, which revokes the old
+            // one. That's no quiet offline run: the user has to hear about it now.
+            throw UVError(message: "The connection dropped while renewing the token (\(error.localizedDescription)). If uv can't sign in anymore, create a new token.")
+        }
         do {
             try store.storeToken(new.token, index: index)
         } catch {

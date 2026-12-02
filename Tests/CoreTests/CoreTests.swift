@@ -83,10 +83,12 @@ func temporaryFile(_ content: String? = nil) throws -> URL {
 final class FakeAPI: TokenAPI, @unchecked Sendable {
     let expires: String
     var rotatedTo: [Date] = []
+    var rotateError: (any Error)?
     init(expires: String) { self.expires = expires }
 
     func tokenInfo(_ token: String) async throws -> TokenInfo { info(expires: expires) }
     func rotate(_ token: String, expiresAt: Date) async throws -> RotatedToken {
+        if let rotateError { throw rotateError }
         rotatedTo.append(expiresAt)
         return RotatedToken(token: "new-token", expiresAt: expiresAt)
     }
@@ -134,6 +136,15 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
         #expect(try String(contentsOf: rescue, encoding: .utf8) == "new-token")
         let permissions = try FileManager.default.attributesOfItem(atPath: rescue.path)[.posixPermissions] as? Int
         #expect(permissions == 0o600)
+    }
+
+    /// The background run keeps URLError quiet as "offline", which a dropped rotate must not be.
+    @Test func reportsAConnectionDroppedWhileRotating() async throws {
+        let api = FakeAPI(expires: "2027-01-01")
+        api.rotateError = URLError(.timedOut)
+        await #expect(throws: UVError.self) {
+            try await Renewer(api: api, store: FakeStore(), index: index, rescueFile: rescue).run(today: today)
+        }
     }
 
     @Test func replacesAnOlderRescueFileAndLocksItDown() throws {
