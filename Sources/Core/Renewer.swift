@@ -26,13 +26,13 @@ public struct Renewer: Sendable {
         self.rescueFile = rescueFile
     }
 
-    public static func renewsFrom(_ info: TokenInfo) -> Date? {
-        info.expiresAt.map { Day.adding(-renewWhenDaysLeft, to: $0) }
+    public static func renewsFrom(_ expiresAt: Date) -> Date {
+        Day.adding(-renewWhenDaysLeft, to: expiresAt)
     }
 
     public static func isDue(_ info: TokenInfo, today: Date) -> Bool {
         guard let expiresAt = info.expiresAt else { return false }
-        return Day.between(today, expiresAt) <= renewWhenDaysLeft
+        return today >= renewsFrom(expiresAt)
     }
 
     /// Held for the whole run. Rotating a token another run already rotated makes GitLab revoke

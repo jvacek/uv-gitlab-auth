@@ -31,26 +31,27 @@ public enum UVConfig {
         "[[index]]\nname = \"\(indexName)\"\nurl = \"\(usernameURL(for: index))\"\nexplicit = true\n"
     }
 
-    /// Adds what's missing to the file and returns a line per change.
-    public static func configure(path: URL, index: URL) throws -> [String] {
+    /// Adds what's missing to the file. Returns whether it changed anything.
+    @discardableResult
+    public static func configure(path: URL, index: URL) throws -> Bool {
         let text = (try? String(contentsOf: path, encoding: .utf8)) ?? ""
         let result = try configured(text, index: index, path: path)
-        if !result.changes.isEmpty { try write(result.text, to: path) }
-        return result.changes
+        guard result != text else { return false }
+        try write(result, to: path)
+        return true
     }
 
     /// Edits the user's own entry for this registry in place: the username goes into its URL and
     /// it becomes explicit. Everything else in it stays as it is.
     public static func fix(path: URL, index: URL) throws {
         let text = try String(contentsOf: path, encoding: .utf8)
-        try write(try configured(fixedIndex(text, index: index), index: index, path: path).text, to: path)
+        try write(try configured(fixedIndex(text, index: index), index: index, path: path), to: path)
     }
 
-    static func configured(_ original: String, index: URL, path: URL) throws -> (text: String, changes: [String]) {
+    static func configured(_ original: String, index: URL, path: URL) throws -> String {
         var text = original
         let found = scan(text)
         let index = index.withoutUserInfo
-        var changes: [String] = []
 
         if !found.nativeAuth {
             if found.hasPreviewFeatures {
@@ -58,19 +59,17 @@ public enum UVConfig {
             }
             // Top-level keys must come before the first table, so the line goes first.
             text = "preview-features = [\"\(nativeAuth)\"]\n" + text
-            changes.append("turned on uv's keychain store")
         }
 
         let sameURL = found.indexes.filter { isSame($0.url, index) }
         if sameURL.isEmpty {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             text = trimmed.isEmpty ? entry(for: index) : trimmed + "\n\n" + entry(for: index)
-            changes.append("added the \(indexName) index, which tells uv the token's username")
         } else if !sameURL.contains(where: { $0.url.contains("\(UV.username)@") && $0.explicit }) {
-            let after = try configured(fixedIndex(original, index: index), index: index, path: path).text
+            let after = try configured(fixedIndex(original, index: index), index: index, path: path)
             throw UVConfigConflict(path: path, before: original, after: after)
         }
-        return (text, changes)
+        return text
     }
 
     static func fixedIndex(_ text: String, index: URL) -> String {

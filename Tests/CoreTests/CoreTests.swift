@@ -7,7 +7,7 @@ let index = URL(string: "https://gitlab.com/api/v4/groups/123/-/packages/pypi/si
 let today = Day.parse("2026-12-01")!
 
 func info(expires: String?) -> TokenInfo {
-    TokenInfo(name: "uv-laptop", scopes: ["read_api", "self_rotate"], expiresAt: expires.flatMap(Day.parse))
+    TokenInfo(scopes: ["read_api", "self_rotate"], expiresAt: expires.flatMap(Day.parse))
 }
 
 func temporaryFile(_ content: String? = nil) throws -> URL {
@@ -60,7 +60,7 @@ func temporaryFile(_ content: String? = nil) throws -> URL {
         (["self_rotate", "read_repository"], ["read_api"]),
     ])
     func missingScopes(scopes: [String], missing: [String]) {
-        #expect(TokenInfo(name: "t", scopes: Set(scopes), expiresAt: nil).missingScopes == missing)
+        #expect(TokenInfo(scopes: Set(scopes), expiresAt: nil).missingScopes == missing)
     }
 }
 
@@ -176,14 +176,14 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
 
     @Test func createsTheFile() throws {
         let path = try temporaryFile()
-        #expect(try UVConfig.configure(path: path, index: index).count == 2)
+        #expect(try UVConfig.configure(path: path, index: index))
         #expect(try String(contentsOf: path, encoding: .utf8) == native + "\n" + entry)
     }
 
     @Test func keepsExistingSettings() throws {
         let other = "[[index]]\nname = \"other\"\nurl = \"https://example.com/simple\"\n"
         let path = try temporaryFile(other)
-        _ = try UVConfig.configure(path: path, index: index)
+        try UVConfig.configure(path: path, index: index)
         #expect(try String(contentsOf: path, encoding: .utf8) == native + other.trimmingCharacters(in: .newlines) + "\n\n" + entry)
     }
 
@@ -193,7 +193,7 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
         try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
 
-        _ = try UVConfig.configure(path: link, index: index)
+        try UVConfig.configure(path: link, index: index)
 
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == target.path)
         #expect(try String(contentsOf: target, encoding: .utf8) == native + "\n" + entry)
@@ -202,17 +202,17 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
     @Test(arguments: ["preview-features = [\"native-auth\"]\n", "preview = true\n", "preview-features = [\n  \"json-output\",\n  \"native-auth\",\n]\n"])
     func leavesAConfiguredFileAlone(enabled: String) throws {
         let path = try temporaryFile(enabled + "\n" + entry)
-        #expect(try UVConfig.configure(path: path, index: index).isEmpty)
+        #expect(try !UVConfig.configure(path: path, index: index))
     }
 
     @Test func matchesTheRegistryWithATrailingSlash() throws {
         let path = try temporaryFile(native + "\n" + entry.replacingOccurrences(of: "/simple\"", with: "/simple/\""))
-        #expect(try UVConfig.configure(path: path, index: index).isEmpty)
+        #expect(try !UVConfig.configure(path: path, index: index))
     }
 
     @Test func readsWindowsLineEndings() throws {
         let path = try temporaryFile((native + "\n" + entry).replacingOccurrences(of: "\n", with: "\r\n"))
-        #expect(try UVConfig.configure(path: path, index: index).isEmpty)
+        #expect(try !UVConfig.configure(path: path, index: index))
     }
 
     @Test func asksBeforeEditingOtherPreviewFeatures() throws {
@@ -245,7 +245,7 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
             .replacingOccurrences(of: "https://gitlab.com", with: "https://__token__@gitlab.com")
             .replacingOccurrences(of: "explicit = false", with: "explicit = true")
         #expect(try String(contentsOf: path, encoding: .utf8) == native + "\n" + fixed + "\n" + other)
-        #expect(try UVConfig.configure(path: path, index: index).isEmpty)
+        #expect(try !UVConfig.configure(path: path, index: index))
     }
 }
 

@@ -95,7 +95,7 @@ final class Model: ObservableObject {
                 return Health(tone: .warning, title: "macOS won't start renewal", detail: "The token won't renew.", fix: .restartRenewal)
             case .running:
                 return Health(tone: .good, title: "uv is signed in to GitLab",
-                              detail: expiresAt.map { "Renews itself on \(Day.format(Day.adding(-Renewer.renewWhenDaysLeft, to: $0))), even after you quit this app." }
+                              detail: expiresAt.map { "Renews itself on \(Day.format(Renewer.renewsFrom($0))), even after you quit this app." }
                                   ?? "The token never expires.")
             case .disabled:
                 return Health(tone: .warning, title: "Renewal is off in Login Items",
@@ -163,7 +163,7 @@ final class Model: ObservableObject {
         }
         let info = try await GitLab(indexURL: url).tokenInfo(token)
         if let missing = Self.missingScopes(info) { throw UVError(message: missing) }
-        _ = try UVConfig.configure(path: UVConfig.defaultPath, index: url)
+        try UVConfig.configure(path: UVConfig.defaultPath, index: url)
         try uv.storeToken(token, index: url)
         Settings.indexURL = url
         Settings.registryName = registryName

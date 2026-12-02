@@ -1,12 +1,10 @@
 import Foundation
 
 public struct TokenInfo: Sendable, Equatable {
-    public let name: String
     public let scopes: Set<String>
     public let expiresAt: Date?
 
-    public init(name: String, scopes: Set<String>, expiresAt: Date?) {
-        self.name = name
+    public init(scopes: Set<String>, expiresAt: Date?) {
         self.scopes = scopes
         self.expiresAt = expiresAt
     }
@@ -114,7 +112,6 @@ public struct GitLab: TokenAPI {
     public func tokenInfo(_ token: String) async throws -> TokenInfo {
         let body = try await request("GET", "personal_access_tokens/self", token: token) as? [String: Any] ?? [:]
         return TokenInfo(
-            name: body["name"] as? String ?? "",
             scopes: Set(body["scopes"] as? [String] ?? []),
             expiresAt: (body["expires_at"] as? String).flatMap(Day.parse)
         )
