@@ -1,15 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
-- Background renewal is now a plain launch agent in ~/Library/LaunchAgents. The Login Items agent it replaces stopped starting after every app update, because the app has no Apple Team ID. Open the app once after updating to switch over.
-- The app checks for updates once a week instead of every day
-- A new window layout
-  - One page for setting up and for changing things later: server, token and registry, with the registry list appearing once the token checks out
-  - Once set up, the top of the window says whether uv is signed in and, when something is wrong, offers the button that fixes it. It also says renewal keeps running after you quit the app.
-  - The lines to add to a project's pyproject.toml, with a Copy button
-  - Changing the registry no longer needs a new token
-  - The window notices when macOS won't start the renewal, or hasn't for two days, and can restart it
+2nd December 2026
+
+- Renewal now runs as a launch agent instead of a Login Item, which stopped starting after app updates. Open the app once after updating to switch over.
+- Renewal only runs from a copy of the app in Applications
+- A new one-page window that shows whether uv is signed in, offers the fix when it isn't, and gives the lines for pyproject.toml
+- Changing the registry no longer needs a new token
+- A saved token is never sent to a different server
+- Checks for updates weekly instead of daily
 
 ## 0.3.0
 
