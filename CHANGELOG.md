@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.1
+
+3rd December 2026
+
+### Changed
+
+- The Registry row stays in place while the registry is being checked, instead of being replaced by a separate Checking row
+
 ## 0.5.0
 
 2nd December 2026
