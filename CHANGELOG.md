@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1
+
+2nd December 2026
+
+- Switching registry after Renew now no longer fails with "GitLab rejected the token"
+- If the connection drops while the token is being renewed, you get a notification right away instead of a day later
+- The warning about renewal not running shows the date in your time zone
+
 ## 0.4.0
 
 2nd December 2026
