@@ -114,6 +114,8 @@ struct SetupView: View {
                     Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
                 }
                 Spacer()
+                Button("Test uv") { Task { await testUV() } }
+                    .disabled(busy || existingIndex == nil)
                 Button("Renew now") { Task { await renewNow() } }
                     .disabled(busy || status == nil || status?.error != nil)
                 Button("Save") { Task { await save() } }
@@ -289,6 +291,23 @@ struct SetupView: View {
             message = (error.localizedDescription, true)
         }
         await refresh()
+    }
+
+    private func testUV() async {
+        guard let url = existingIndex else { return }
+        guard let uv = UV.find() else {
+            message = ("uv isn't installed.", true)
+            return
+        }
+        busy = true
+        defer { busy = false }
+        message = ("Asking uv for a package from the registry…", false)
+        do {
+            try await Task.detached { try uv.checkIndex(url) }.value
+            message = ("uv reached the registry with your token.", false)
+        } catch {
+            message = (error.localizedDescription, true)
+        }
     }
 
     private func refresh() async {
