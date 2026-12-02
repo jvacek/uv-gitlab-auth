@@ -23,10 +23,10 @@ macOS only.
    It isn't signed with an Apple Developer ID yet. The cask removes the quarantine flag so it
    still opens.
 
-2. Open **uv GitLab Auth**, enter your GitLab server and click **Create a token on GitLab…**.
-   GitLab opens with the name and the `read_api` and `self_rotate` scopes filled in. (GitLab only
-   lets admins create these tokens through the API, so this one click stays manual.) Any expiry
-   date works: if it's less than 60 days away, the first run swaps the token for one that lasts
+2. Open **uv GitLab Auth**, enter your GitLab server and click **Create…** next to the token field.
+   GitLab opens with the name, a description naming this Mac, and the `read_api` and `self_rotate`
+   scopes filled in. (GitLab only lets admins create these tokens through the API, so this one
+   click stays manual.) Any expiry date works: if it's less than 60 days away, the first run swaps the token for one that lasts
    180 days.
 
 3. Paste the token, pick the registry from the ones it can read, and click **Save**.
@@ -58,10 +58,13 @@ authenticate = "always"
   there because uv looks up keychain entries by username and URL, and a project's index URL has
   no username. This entry gives uv the username for that URL in every project. Because it's
   `explicit`, uv never searches it for packages, so projects that don't use the registry are
-  unaffected. If your uv.toml already lists the registry, the setup window shows the lines it
+  unaffected. If your uv.toml already lists the registry, the window shows the lines it
   would change before touching them.
-- **A login item** renews the token. macOS may ask you to allow it in System Settings › Login
-  Items.
+- **A launch agent**, `~/Library/LaunchAgents/io.github.jvacek.uv-gitlab-auth.renewal.plist`,
+  renews the token. It shows up in System Settings › Login Items, where you can turn it off.
+  It's a plain launch agent and not one registered through the app, because macOS pins those to
+  the app's exact code signature when the app has no Apple Team ID, and then refuses to start
+  them after an update. Opening the app rewrites the file if the app has moved.
 
 ## How renewal works
 
@@ -72,7 +75,7 @@ off for about four months before the token runs out. The same run installs app u
 Sparkle.
 
 If a renewal fails, you get a notification. Offline runs fail quietly and try again the next day.
-The setup window shows what the last run did and has a **Renew now** button.
+The app's window shows when it last checked and has a **Renew now** button.
 
 ## Things to know
 

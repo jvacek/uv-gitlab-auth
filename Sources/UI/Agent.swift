@@ -1,0 +1,94 @@
+import Foundation
+import ServiceManagement
+
+/// The daily renewal: a plain launch agent in ~/Library/LaunchAgents that runs this app with --renew.
+///
+/// Not an SMAppService agent: for an app without a Team ID, macOS pins those to the executable's
+/// code hash, and after an update it can't move the pin, so the job never starts again.
+enum Agent {
+    static let label = "io.github.jvacek.uv-gitlab-auth.renewal"
+
+    static var plist: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/LaunchAgents/\(label).plist")
+    }
+
+    private static var domain: String { "gui/\(getuid())" }
+
+    /// The SMAppService agent that versions before 0.4 registered.
+    private static var oldService: SMAppService { .agent(plistName: "io.github.jvacek.uv-gitlab-auth.renew.plist") }
+
+    /// The job as this copy of the app wants it: its own executable, at login and every day at 10:00.
+    private static var job: NSDictionary {
+        [
+            "Label": label,
+            "ProgramArguments": [Bundle.main.executablePath ?? "", "--renew"],
+            "AssociatedBundleIdentifiers": [Bundle.main.bundleIdentifier ?? ""],
+            "StartCalendarInterval": ["Hour": 10, "Minute": 0],
+            "RunAtLoad": true,
+        ]
+    }
+
+    /// Writes the job and loads it, which also runs it once. Removes the agent older versions used.
+    static func install() async throws {
+        if oldService.status != .notRegistered { try? await oldService.unregister() }
+        try FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0).write(to: plist)
+        _ = launchctl(["bootout", "\(domain)/\(label)"])
+        let (status, output) = launchctl(["bootstrap", domain, plist.path])
+        guard status == 0 else {
+            throw AgentError(message: "launchctl couldn't load the renewal job: \(output.trimmingCharacters(in: .whitespacesAndNewlines))")
+        }
+    }
+
+    /// Installs the job again when it isn't loaded or points somewhere else, like after the app moved.
+    static func repairIfNeeded() async {
+        let state = State.current
+        guard state != .disabled, state != .running || NSDictionary(contentsOf: plist) != job else { return }
+        do { try await install() } catch { log.error("\(error.localizedDescription, privacy: .public)") }
+    }
+
+    /// Where the daily renewal stands, from the job file, Login Items and launchd itself.
+    enum State: Equatable {
+        case running
+        /// launchd has the job but its last start failed.
+        case cantStart
+        case notLoaded
+        /// Turned off in System Settings › Login Items.
+        case disabled
+        case off
+
+        static var current: State {
+            guard FileManager.default.fileExists(atPath: plist.path) else { return .off }
+            if launchctl(["print-disabled", domain]).output.contains("\"\(label)\" => disabled") { return .disabled }
+            let (status, job) = launchctl(["print", "\(domain)/\(label)"])
+            guard status == 0 else { return .notLoaded }
+            return job.contains("job state = spawn failed") ? .cantStart : .running
+        }
+
+        var isOK: Bool { self == .running }
+    }
+
+    @discardableResult
+    private static func launchctl(_ arguments: [String]) -> (status: Int32, output: String) {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(filePath: "/bin/launchctl")
+        process.arguments = arguments
+        process.standardOutput = output
+        process.standardError = output
+        do {
+            try process.run()
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return (process.terminationStatus, String(decoding: data, as: UTF8.self))
+        } catch {
+            log.error("launchctl \(arguments.first ?? "", privacy: .public) failed: \(error, privacy: .public)")
+            return (-1, "")
+        }
+    }
+}
+
+struct AgentError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}

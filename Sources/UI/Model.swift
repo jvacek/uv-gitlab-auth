@@ -1,0 +1,240 @@
+import AppKit
+import Core
+import SwiftUI
+
+/// How the token in the keychain looks right now.
+enum TokenState: Equatable {
+    case loading
+    case ok(expiresAt: Date?)
+    /// A renewal rotated the token but couldn't write it to the keychain; it waits in the rescue file.
+    case rescued
+    case failed(String)
+    case noUV
+}
+
+/// The one-line verdict the status screen leads with, and the button that fixes it.
+struct Health: Equatable {
+    enum Tone { case good, warning, bad }
+    enum Fix { case newToken, saveRescued, approveLoginItem, turnOnRenewal, restartRenewal, installUV }
+
+    var tone: Tone
+    var title: String
+    var detail: String
+    var fix: Fix?
+}
+
+struct Notice: Equatable {
+    var text: String
+    var isError = false
+}
+
+@MainActor
+final class Model: ObservableObject {
+    /// The registry already set up, or nil before the first setup.
+    @Published private(set) var index = Settings.indexURL
+    @Published private(set) var token = TokenState.loading
+    @Published private(set) var agent = Agent.State.current
+    @Published private(set) var lastCheck = Settings.lastCheck
+    @Published private(set) var busy = false
+    @Published var notice: Notice?
+
+    var registryName: String { Settings.registryName ?? index?.host() ?? "" }
+
+    init() {}
+
+    /// A model with fixed state, for previews.
+    init(index: URL?, token: TokenState, agent: Agent.State = .running, lastCheck: Date? = Date(), notice: Notice? = nil) {
+        self.index = index
+        self.token = token
+        self.agent = agent
+        self.lastCheck = lastCheck
+        self.notice = notice
+    }
+
+    /// The job runs at every login and every day, so a check this old means launchd isn't running it.
+    static let staleAfterDays = 2
+
+    private var lastCheckIsStale: Bool {
+        guard let lastCheck else { return false }
+        return Day.between(lastCheck, Day.today()) > Self.staleAfterDays
+    }
+
+    var health: Health? {
+        switch token {
+        case .loading:
+            return nil
+        case .noUV:
+            return Health(tone: .bad, title: "uv isn't installed", detail: "Install uv, then open this window again.", fix: .installUV)
+        case .failed(let reason):
+            return Health(tone: .bad, title: "uv can't sign in to GitLab", detail: reason, fix: .newToken)
+        case .rescued:
+            return Health(tone: .warning, title: "Renewed token not saved",
+                          detail: "The keychain refused it. It's kept on disk until you save it.", fix: .saveRescued)
+        case .ok(let expiresAt):
+            switch agent {
+            case .running where lastCheckIsStale:
+                return Health(tone: .warning, title: "Renewal hasn't run since \(Day.format(lastCheck!))",
+                              detail: "macOS stopped starting it.", fix: .restartRenewal)
+            case .cantStart:
+                return Health(tone: .warning, title: "macOS won't start renewal", detail: "The token won't renew.", fix: .restartRenewal)
+            case .running:
+                return Health(tone: .good, title: "uv is signed in to GitLab",
+                              detail: expiresAt.map { "Renews itself on \(Day.format(Day.adding(-Renewer.renewWhenDaysLeft, to: $0))), even after you quit this app." }
+                                  ?? "The token never expires.")
+            case .disabled:
+                return Health(tone: .warning, title: "Renewal is off in Login Items",
+                              detail: "Turn it back on, or the token won't renew.", fix: .approveLoginItem)
+            case .notLoaded:
+                return Health(tone: .warning, title: "Renewal isn't loaded", detail: "The token won't renew.", fix: .restartRenewal)
+            case .off:
+                return Health(tone: .warning, title: "Renewal is off", detail: "The token won't renew.", fix: .turnOnRenewal)
+            }
+        }
+    }
+
+    func refresh() async {
+        await refreshAgent()
+        lastCheck = Settings.lastCheck
+        guard let url = index else { return }
+        guard let uv = UV.find() else {
+            token = .noUV
+            return
+        }
+        if FileManager.default.fileExists(atPath: Settings.rescueFile.path) {
+            token = .rescued
+            return
+        }
+        do {
+            let gitlab = try GitLab(indexURL: url)
+            let secret = try uv.readToken(index: url)
+            let info = try await gitlab.tokenInfo(secret)
+            token = .ok(expiresAt: info.expiresAt)
+            // Setups saved before the name was kept only have the URL; look the group up once.
+            if Settings.registryName == nil,
+               let match = try? await gitlab.registries(secret).first(where: { $0.indexURL == url.withoutUserInfo }) {
+                Settings.registryName = match.group
+                objectWillChange.send()
+            }
+        } catch {
+            token = .failed(error.localizedDescription)
+        }
+    }
+
+    /// Reads where renewal stands, after quietly fixing a job that isn't loaded or points at an
+    /// old copy of the app.
+    func refreshAgent() async {
+        // Opening the window and the app becoming active both land here at launch. Two installs at
+        // once make the second launchctl bootstrap fail.
+        if index != nil, !repairing {
+            repairing = true
+            await Agent.repairIfNeeded()
+            repairing = false
+        }
+        agent = Agent.State.current
+    }
+
+    private var repairing = false
+
+    /// The token uv uses now, for keeping it while switching registry.
+    func currentToken() -> String? {
+        guard let index, let uv = UV.find() else { return nil }
+        return try? uv.readToken(index: index)
+    }
+
+    /// Stores the token for the registry, adds what uv needs to uv.toml and turns on renewal.
+    /// Throws `UVConfigConflict` when uv.toml already lists the registry in a way that needs changing.
+    func save(token: String, index url: URL, registryName: String) async throws {
+        busy = true
+        defer { busy = false }
+        guard let uv = UV.find() else {
+            throw UVError(message: "uv isn't installed. Install it from docs.astral.sh/uv, then try again.")
+        }
+        let info = try await GitLab(indexURL: url).tokenInfo(token)
+        if let missing = Self.missingScopes(info) { throw UVError(message: missing) }
+        _ = try UVConfig.configure(path: UVConfig.defaultPath, index: url)
+        try uv.storeToken(token, index: url)
+        Settings.indexURL = url
+        Settings.registryName = registryName
+        index = url
+        try? FileManager.default.removeItem(at: Settings.rescueFile)
+        try await Agent.install()
+        agent = Agent.State.current
+        if await Notifier.requestPermission() {
+            await Notifier.post("This is where you'll hear about it if your GitLab token can't be renewed.")
+        }
+        await refresh()
+    }
+
+    func saveRescued() async {
+        guard let index, let rescued = try? String(contentsOf: Settings.rescueFile, encoding: .utf8) else { return }
+        do {
+            try await save(token: rescued, index: index, registryName: registryName)
+            notice = Notice(text: "Saved.")
+        } catch {
+            notice = Notice(text: error.localizedDescription, isError: true)
+        }
+    }
+
+    /// Installs the job again. It runs when loaded, so a working job records a check within seconds.
+    func restartRenewal() async {
+        busy = true
+        defer { busy = false }
+        let before = Settings.lastCheck
+        do {
+            try await Agent.install()
+        } catch {
+            notice = Notice(text: error.localizedDescription, isError: true)
+            await refresh()
+            return
+        }
+        await waitForCheck(since: before)
+    }
+
+    /// The background job records a check within seconds of starting. Waits for that, then shows
+    /// what happened.
+    private func waitForCheck(since before: Date?) async {
+        for _ in 0..<15 where Settings.lastCheck == before {
+            try? await Task.sleep(for: .seconds(1))
+        }
+        notice = Settings.lastCheck == before ? Notice(text: "Renewal didn't run.", isError: true) : nil
+        await refresh()
+    }
+
+    func renewNow() async {
+        guard let url = index, let gitlab = try? GitLab(indexURL: url), let uv = UV.find() else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let renewer = Renewer(api: gitlab, store: uv, index: url, rescueFile: Settings.rescueFile)
+            if case .renewed(let expiresAt) = try await renewer.run(today: Day.today(), force: true) {
+                log.info("Renewed the token by hand, it now expires \(Day.format(expiresAt), privacy: .public)")
+                notice = Notice(text: "Renewed. Expires on \(Day.format(expiresAt)).")
+            }
+        } catch {
+            notice = Notice(text: error.localizedDescription, isError: true)
+        }
+        await refresh()
+    }
+
+    func testUV() async {
+        guard let url = index else { return }
+        guard let uv = UV.find() else {
+            notice = Notice(text: "uv isn't installed.", isError: true)
+            return
+        }
+        busy = true
+        defer { busy = false }
+        notice = Notice(text: "Testing…")
+        do {
+            try await Task.detached { try uv.checkIndex(url) }.value
+            notice = Notice(text: "uv reached the registry.")
+        } catch {
+            notice = Notice(text: error.localizedDescription, isError: true)
+        }
+    }
+
+    static func missingScopes(_ info: TokenInfo) -> String? {
+        guard !info.missingScopes.isEmpty else { return nil }
+        return "This token is missing the \(info.missingScopes.joined(separator: " and ")) scope. Create a new one."
+    }
+}

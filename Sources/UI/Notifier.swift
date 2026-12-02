@@ -1,6 +1,6 @@
 import UserNotifications
 
-enum Notifier {
+public enum Notifier {
     static func requestPermission() async -> Bool {
         do {
             return try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
@@ -10,7 +10,7 @@ enum Notifier {
         }
     }
 
-    static func post(_ body: String) async {
+    public static func post(_ body: String) async {
         let content = UNMutableNotificationContent()
         content.title = "uv GitLab Auth"
         content.body = body

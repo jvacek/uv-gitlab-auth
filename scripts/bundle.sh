@@ -51,7 +51,9 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-# The daily renewal. AssociatedBundleIdentifiers makes Login Items show it under the app's name.
+# The SMAppService agent versions before 0.4 used for the daily renewal. The app now writes a plain
+# launch agent to ~/Library/LaunchAgents instead, but needs this file to unregister the old one.
+# Remove once nobody upgrades from 0.3 or earlier.
 cat > "$APP/Contents/Library/LaunchAgents/$ID.renew.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

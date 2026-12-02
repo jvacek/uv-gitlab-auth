@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import Sparkle
+import UI
 
 /// The daily run: renew the token if it's due, then install any app update. No UI.
 @MainActor
