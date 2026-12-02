@@ -157,7 +157,11 @@ final class Model: ObservableObject {
         Settings.registryName = registryName
         index = url
         try? FileManager.default.removeItem(at: Settings.rescueFile)
-        try await Agent.install()
+        // The token is saved by now. Renewal turned off in Login Items stays off, and a job launchd
+        // won't load shows in the header with its fix, so neither fails the save.
+        if Agent.State.current != .disabled {
+            do { try await Agent.install() } catch { notice = Notice(text: error.localizedDescription, isError: true) }
+        }
         agent = Agent.State.current
         if await Notifier.requestPermission() {
             await Notifier.post("This is where you'll hear about it if your GitLab token can't be renewed.")
@@ -167,9 +171,10 @@ final class Model: ObservableObject {
 
     func saveRescued() async {
         guard let index, let rescued = try? String(contentsOf: Settings.rescueFile, encoding: .utf8) else { return }
+        notice = nil
         do {
             try await save(token: rescued, index: index, registryName: registryName)
-            notice = Notice(text: "Saved.")
+            notice = notice ?? Notice(text: "Saved.")
         } catch {
             notice = Notice(text: error.localizedDescription, isError: true)
         }
