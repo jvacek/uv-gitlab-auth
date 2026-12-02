@@ -55,7 +55,7 @@ public enum UVConfig {
 
         if !found.nativeAuth {
             if found.hasPreviewFeatures {
-                throw UVError(message: "Add \"\(nativeAuth)\" to preview-features in \(path.path), then try again.")
+                throw AppError(message: "Add \"\(nativeAuth)\" to preview-features in \(path.path), then try again.")
             }
             // Top-level keys must come before the first table, so the line goes first.
             text = "preview-features = [\"\(nativeAuth)\"]\n" + text

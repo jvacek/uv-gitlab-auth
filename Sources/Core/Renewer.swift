@@ -58,14 +58,14 @@ public struct Renewer: Sendable {
         } catch let error as URLError {
             // GitLab may have rotated the token before the connection dropped, which revokes the old
             // one. That's no quiet offline run: the user has to hear about it now.
-            throw UVError(message: "The connection dropped while renewing the token (\(error.localizedDescription)). If uv can't sign in anymore, create a new token.")
+            throw AppError(message: "The connection dropped while renewing the token (\(error.localizedDescription)). If uv can't sign in anymore, create a new token.")
         }
         do {
             try store.storeToken(new.token, index: index)
         } catch {
             // GitLab already revoked the old token, so losing this one would lock the user out.
             guard Self.writePrivately(new.token, to: rescueFile) else {
-                throw UVError(message: "\(error.localizedDescription) The renewed token couldn't be saved anywhere, so create a new one on GitLab.")
+                throw AppError(message: "\(error.localizedDescription) The renewed token couldn't be saved anywhere, so create a new one on GitLab.")
             }
             throw error
         }

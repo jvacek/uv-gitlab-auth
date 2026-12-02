@@ -1,3 +1,4 @@
+import Core
 import Foundation
 import ServiceManagement
 
@@ -31,7 +32,7 @@ enum Agent {
     /// Writes the job and loads it, which also runs it once. Removes the agent older versions used.
     static func install() async throws {
         guard mayInstall else {
-            throw AgentError(message: "Renewal only runs from the Applications folder. Move uv GitLab Auth there and open it again.")
+            throw AppError(message: "Renewal only runs from the Applications folder. Move uv GitLab Auth there and open it again.")
         }
         if oldService.status != .notRegistered { try? await oldService.unregister() }
         try FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -39,7 +40,7 @@ enum Agent {
         _ = launchctl(["bootout", "\(domain)/\(label)"])
         let (status, output) = launchctl(["bootstrap", domain, plist.path])
         guard status == 0 else {
-            throw AgentError(message: "launchctl couldn't load the renewal job: \(output.trimmingCharacters(in: .whitespacesAndNewlines))")
+            throw AppError(message: "launchctl couldn't load the renewal job: \(output.trimmingCharacters(in: .whitespacesAndNewlines))")
         }
     }
 
@@ -120,9 +121,4 @@ enum Agent {
             return (-1, "")
         }
     }
-}
-
-struct AgentError: LocalizedError {
-    let message: String
-    var errorDescription: String? { message }
 }

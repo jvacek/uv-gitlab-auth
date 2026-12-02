@@ -159,10 +159,10 @@ final class Model: ObservableObject {
         busy = true
         defer { busy = false }
         guard let uv = UV.find() else {
-            throw UVError(message: "uv isn't installed. Install it from docs.astral.sh/uv, then try again.")
+            throw AppError(message: "uv isn't installed. Install it from docs.astral.sh/uv, then try again.")
         }
         let info = try await GitLab(indexURL: url).tokenInfo(token)
-        if let missing = Self.missingScopes(info) { throw UVError(message: missing) }
+        if let missing = Self.missingScopes(info) { throw AppError(message: missing) }
         try UVConfig.configure(path: UVConfig.defaultPath, index: url)
         try uv.storeToken(token, index: url)
         Settings.indexURL = url

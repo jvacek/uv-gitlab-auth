@@ -6,15 +6,6 @@ public protocol CredentialStore: Sendable {
     func storeToken(_ token: String, index: URL) throws
 }
 
-public struct UVError: Error, LocalizedError {
-    public let message: String
-    public var errorDescription: String? { message }
-
-    public init(message: String) {
-        self.message = message
-    }
-}
-
 /// uv, run with its keychain store turned on so it never falls back to its plaintext file.
 public struct UV: CredentialStore {
     public static let username = "__token__"
@@ -66,17 +57,17 @@ public struct UV: CredentialStore {
     static func checkResult(status: Int32, errors: String) throws {
         if status == 0 { return }  // someone published the name; GitLab still let uv in
         if errors.contains("401") || errors.contains("403") || errors.contains("credentials") {
-            throw UVError(message: "uv couldn't log in to the registry. Click Save to store the token again.\n\(errors)")
+            throw AppError(message: "uv couldn't log in to the registry. Click Save to store the token again.\n\(errors)")
         }
         guard errors.contains("not found in the package registry") else {
-            throw UVError(message: "uv couldn't reach the registry.\n\(errors)")
+            throw AppError(message: "uv couldn't reach the registry.\n\(errors)")
         }
     }
 
     private func auth(_ args: [String], stdin: String? = nil) throws -> String {
         let result = try run(["auth"] + args, stdin: stdin, environment: ["UV_PREVIEW_FEATURES": UVConfig.nativeAuth])
         guard result.status == 0 else {
-            throw UVError(message: "uv auth \(args[0]) failed: \(result.errors)")
+            throw AppError(message: "uv auth \(args[0]) failed: \(result.errors)")
         }
         return result.output
     }

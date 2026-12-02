@@ -99,7 +99,7 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
     var broken = false
     func readToken(index: URL) throws -> String { "old-token" }
     func storeToken(_ token: String, index: URL) throws {
-        if broken { throw UVError(message: "keychain locked") }
+        if broken { throw AppError(message: "keychain locked") }
         stored.append(token)
     }
 }
@@ -130,7 +130,7 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
     @Test func keepsTheNewTokenWhenTheKeychainFails() async throws {
         let store = FakeStore()
         store.broken = true
-        await #expect(throws: UVError.self) {
+        await #expect(throws: AppError.self) {
             try await Renewer(api: FakeAPI(expires: "2027-01-01"), store: store, index: index, rescueFile: rescue).run(today: today)
         }
         #expect(try String(contentsOf: rescue, encoding: .utf8) == "new-token")
@@ -142,7 +142,7 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
     @Test func reportsAConnectionDroppedWhileRotating() async throws {
         let api = FakeAPI(expires: "2027-01-01")
         api.rotateError = URLError(.timedOut)
-        await #expect(throws: UVError.self) {
+        await #expect(throws: AppError.self) {
             try await Renewer(api: api, store: FakeStore(), index: index, rescueFile: rescue).run(today: today)
         }
     }
@@ -217,7 +217,7 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
 
     @Test func asksBeforeEditingOtherPreviewFeatures() throws {
         let path = try temporaryFile("preview-features = [\"json-output\"]\n")
-        #expect(throws: UVError.self) { try UVConfig.configure(path: path, index: index) }
+        #expect(throws: AppError.self) { try UVConfig.configure(path: path, index: index) }
     }
 
     @Test func asksBeforeReplacingAnIndexForTheSameURL() throws {
@@ -265,7 +265,7 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
         "error: Failed to fetch: connection refused",
     ])
     func failsOtherwise(errors: String) {
-        #expect(throws: UVError.self) { try UV.checkResult(status: 2, errors: errors) }
+        #expect(throws: AppError.self) { try UV.checkResult(status: 2, errors: errors) }
     }
 }
 
