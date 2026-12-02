@@ -29,10 +29,7 @@ public final class BackgroundRun: NSObject, SPUUpdaterDelegate {
             return
         }
         do {
-            let renewer = Renewer(
-                api: try GitLab(indexURL: index), store: try UV.locate(), index: index, rescueFile: Settings.rescueFile
-            )
-            switch try await renewer.run(today: Day.today()) {
+            switch try await Renewer(index: index).run(today: Day.today()) {
             case .notDue(let expiresAt):
                 Settings.recordRun("nothing to do, the token expires \(expiresAt.map(Day.format) ?? "never")")
             case .renewed(let expiresAt):

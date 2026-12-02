@@ -221,8 +221,7 @@ final class Model: ObservableObject {
         busy = true
         defer { busy = false }
         do {
-            let renewer = Renewer(api: try GitLab(indexURL: url), store: try UV.locate(), index: url, rescueFile: Settings.rescueFile)
-            if case .renewed(let expiresAt) = try await renewer.run(today: Day.today(), force: true) {
+            if case .renewed(let expiresAt) = try await Renewer(index: url).run(today: Day.today(), force: true) {
                 log.info("Renewed the token by hand, it now expires \(Day.format(expiresAt), privacy: .public)")
                 notice = Notice(text: "Renewed. Expires on \(Day.format(expiresAt)).")
             }

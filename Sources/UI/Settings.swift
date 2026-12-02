@@ -1,3 +1,4 @@
+import Core
 import Foundation
 import os
 
@@ -34,7 +35,7 @@ public enum Settings {
         return try? Date(date, strategy: Date.FormatStyle(date: .abbreviated, time: .shortened))
     }
 
-    public static var rescueFile: URL {
+    static var rescueFile: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appending(path: "uv-gitlab-auth/unsaved-token")
     }
@@ -43,5 +44,12 @@ public enum Settings {
         lastCheck = Date()
         defaults.removeObject(forKey: "lastRun")
         log.info("\(what, privacy: .public)")
+    }
+}
+
+extension Renewer {
+    /// The renewer for a saved registry: its GitLab, uv's keychain and the app's rescue file.
+    public init(index: URL) throws {
+        self.init(api: try GitLab(indexURL: index), store: try UV.locate(), index: index, rescueFile: Settings.rescueFile)
     }
 }
