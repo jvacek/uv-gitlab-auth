@@ -30,6 +30,10 @@ struct Health: Equatable {
 struct Notice: Equatable {
     var text: String
     var isError = false
+
+    static func error(_ error: Error) -> Notice {
+        Notice(text: error.localizedDescription, isError: true)
+    }
 }
 
 @MainActor
@@ -175,7 +179,7 @@ final class Model: ObservableObject {
         // won't load shows in the header with its fix, so neither fails the save.
         // A copy outside Applications may not install it, and the header says so.
         if mayInstallAgent, Agent.State.current != .disabled {
-            do { try await Agent.install() } catch { notice = Notice(text: error.localizedDescription, isError: true) }
+            do { try await Agent.install() } catch { notice = .error(error) }
         }
         agent = Agent.State.current
         if await Notifier.requestPermission() {
@@ -191,7 +195,7 @@ final class Model: ObservableObject {
             try await save(token: rescued, index: index, registryName: registryName)
             notice = notice ?? Notice(text: "Saved.")
         } catch {
-            notice = Notice(text: error.localizedDescription, isError: true)
+            notice = .error(error)
         }
     }
 
@@ -203,7 +207,7 @@ final class Model: ObservableObject {
         do {
             try await Agent.install()
         } catch {
-            notice = Notice(text: error.localizedDescription, isError: true)
+            notice = .error(error)
             await refresh()
             return
         }
@@ -230,7 +234,7 @@ final class Model: ObservableObject {
                 notice = Notice(text: "Renewed. Expires on \(Day.format(expiresAt)).")
             }
         } catch {
-            notice = Notice(text: error.localizedDescription, isError: true)
+            notice = .error(error)
         }
         await refresh()
     }
@@ -245,7 +249,7 @@ final class Model: ObservableObject {
             try await Task.detached { try uv.checkIndex(url) }.value
             notice = Notice(text: "uv reached the registry.")
         } catch {
-            notice = Notice(text: error.localizedDescription, isError: true)
+            notice = .error(error)
         }
     }
 

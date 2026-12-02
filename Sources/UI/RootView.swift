@@ -268,7 +268,7 @@ public struct RootView: View {
         } catch let found as UVConfigConflict {
             conflict = found
         } catch {
-            model.notice = Notice(text: error.localizedDescription, isError: true)
+            model.notice = .error(error)
         }
     }
 
