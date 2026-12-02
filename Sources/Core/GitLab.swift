@@ -6,8 +6,10 @@ public struct TokenInfo: Sendable, Equatable {
     /// What a fine-grained token may do. GitLab lists it from 19.5 on; nil before that.
     public let permissions: Set<String>?
     public let expiresAt: Date?
+    public let id: Int?
 
-    public init(scopes: Set<String>, permissions: Set<String>? = nil, expiresAt: Date?) {
+    public init(scopes: Set<String>, permissions: Set<String>? = nil, expiresAt: Date?, id: Int? = nil) {
+        self.id = id
         self.scopes = scopes
         self.permissions = permissions
         self.expiresAt = expiresAt
@@ -132,8 +134,14 @@ public struct GitLab: TokenAPI {
         return TokenInfo(
             scopes: Set(body["scopes"] as? [String] ?? []),
             permissions: granular.map { Set($0.flatMap { $0["permissions"] as? [String] ?? [] }) },
-            expiresAt: (body["expires_at"] as? String).flatMap(Day.parse)
+            expiresAt: (body["expires_at"] as? String).flatMap(Day.parse),
+            id: body["id"] as? Int
         )
+    }
+
+    /// Revokes the access token with this id, using `token`, which may be an OAuth token.
+    public func revokeToken(id: Int, with token: String) async throws {
+        _ = try await request("DELETE", "personal_access_tokens/\(id)", token: token)
     }
 
     /// The username of whoever the token belongs to.
@@ -228,7 +236,7 @@ public struct GitLab: TokenAPI {
             let body = String(decoding: data.prefix(300), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             throw GitLabError.http(status: status, body: body)
         }
-        return try JSONSerialization.jsonObject(with: data)
+        return data.isEmpty ? [:] : try JSONSerialization.jsonObject(with: data)  // DELETE answers 204
     }
 }
 

@@ -177,11 +177,22 @@ final class Model: ObservableObject {
         busy = true
         defer { busy = false }
         let gitlab = try GitLab(indexURL: url)
+        // The token this one replaces, so it doesn't stay valid until it expires. Only one for the
+        // same server; a token that no longer works has nothing left to revoke.
+        var replaced: Int?
+        if let index, let old = savedToken, (try? GitLab(indexURL: index))?.api == gitlab.api {
+            replaced = try? await gitlab.tokenInfo(old).id
+        }
         try await store(index: url, registryName: registryName) {
             try await gitlab.createToken(
                 oauth, description: Self.tokenDescription,
                 expiresAt: Day.adding(Renewer.newLifetimeDays, to: Day.today())
             ).token
+        }
+        do {
+            if let replaced { try await gitlab.revokeToken(id: replaced, with: oauth) }
+        } catch {
+            log.error("Couldn't revoke the replaced token: \(error.localizedDescription, privacy: .public)")
         }
         do { try await app.revoke(oauth) } catch { log.error("Couldn't revoke the OAuth token: \(error.localizedDescription, privacy: .public)") }
     }
