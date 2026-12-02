@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+2nd December 2026
+
+### Added
+
+- Support for fine-grained tokens
+- OAuth sign-in for GitLab.com, which creates the token on the fly
+- Info button listing the scopes a self-hosted token needs
+
+### Changed
+
+- Clearer wording on the save button
+
 ## 0.4.1
 
 2nd December 2026
