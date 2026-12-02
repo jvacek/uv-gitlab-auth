@@ -136,6 +136,16 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
         #expect(permissions == 0o600)
     }
 
+    @Test func replacesAnOlderRescueFileAndLocksItDown() throws {
+        try FileManager.default.createDirectory(at: rescue.deletingLastPathComponent(), withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: rescue.path, contents: Data("an older, longer token".utf8),
+                                       attributes: [.posixPermissions: 0o644])
+        #expect(Renewer.writePrivately("new-token", to: rescue))
+        #expect(try String(contentsOf: rescue, encoding: .utf8) == "new-token")
+        let permissions = try FileManager.default.attributesOfItem(atPath: rescue.path)[.posixPermissions] as? Int
+        #expect(permissions == 0o600)
+    }
+
     @Test func refusesToRunTwiceAtOnce() async throws {
         let api = FakeAPI(expires: "2027-01-01")
         let renewer = Renewer(api: api, store: FakeStore(), index: index, rescueFile: rescue)

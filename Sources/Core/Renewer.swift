@@ -57,14 +57,25 @@ public struct Renewer: Sendable {
             try store.storeToken(new.token, index: index)
         } catch {
             // GitLab already revoked the old token, so losing this one would lock the user out.
-            try FileManager.default.createDirectory(at: rescueFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-            guard FileManager.default.createFile(
-                atPath: rescueFile.path, contents: Data(new.token.utf8), attributes: [.posixPermissions: 0o600]
-            ) else {
+            guard Self.writePrivately(new.token, to: rescueFile) else {
                 throw UVError(message: "\(error.localizedDescription) The renewed token couldn't be saved anywhere, so create a new one on GitLab.")
             }
             throw error
         }
         return .renewed(expiresAt: new.expiresAt)
+    }
+
+    /// Creates the file readable only by the user from the start, so the token is never open to
+    /// others, not even for a moment.
+    static func writePrivately(_ text: String, to url: URL) -> Bool {
+        guard (try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil else { return false }
+        let file = open(url.path, O_CREAT | O_WRONLY | O_TRUNC | O_NOFOLLOW, 0o600)
+        guard file >= 0 else { return false }
+        defer { close(file) }
+        // open leaves the mode of a file that already exists as it was.
+        guard fchmod(file, 0o600) == 0 else { return false }
+        let data = Data(text.utf8)
+        return data.withUnsafeBytes { write(file, $0.baseAddress, $0.count) } == data.count
     }
 }
