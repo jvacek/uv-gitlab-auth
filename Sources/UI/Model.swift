@@ -158,9 +158,7 @@ final class Model: ObservableObject {
     func save(token: String, index url: URL, registryName: String) async throws {
         busy = true
         defer { busy = false }
-        guard let uv = UV.find() else {
-            throw AppError(message: "uv isn't installed. Install it from docs.astral.sh/uv, then try again.")
-        }
+        let uv = try UV.locate()
         let info = try await GitLab(indexURL: url).tokenInfo(token)
         if let missing = Self.missingScopes(info) { throw AppError(message: missing) }
         try UVConfig.configure(path: UVConfig.defaultPath, index: url)
@@ -219,11 +217,11 @@ final class Model: ObservableObject {
     }
 
     func renewNow() async {
-        guard let url = index, let gitlab = try? GitLab(indexURL: url), let uv = UV.find() else { return }
+        guard let url = index else { return }
         busy = true
         defer { busy = false }
         do {
-            let renewer = Renewer(api: gitlab, store: uv, index: url, rescueFile: Settings.rescueFile)
+            let renewer = Renewer(api: try GitLab(indexURL: url), store: try UV.locate(), index: url, rescueFile: Settings.rescueFile)
             if case .renewed(let expiresAt) = try await renewer.run(today: Day.today(), force: true) {
                 log.info("Renewed the token by hand, it now expires \(Day.format(expiresAt), privacy: .public)")
                 notice = Notice(text: "Renewed. Expires on \(Day.format(expiresAt)).")
@@ -236,14 +234,11 @@ final class Model: ObservableObject {
 
     func testUV() async {
         guard let url = index else { return }
-        guard let uv = UV.find() else {
-            notice = Notice(text: "uv isn't installed.", isError: true)
-            return
-        }
         busy = true
         defer { busy = false }
         notice = Notice(text: "Testing…")
         do {
+            let uv = try UV.locate()
             try await Task.detached { try uv.checkIndex(url) }.value
             notice = Notice(text: "uv reached the registry.")
         } catch {

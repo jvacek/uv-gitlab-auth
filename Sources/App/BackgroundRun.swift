@@ -29,9 +29,8 @@ public final class BackgroundRun: NSObject, SPUUpdaterDelegate {
             return
         }
         do {
-            guard let uv = UV.find() else { throw AppError(message: "uv isn't installed anymore.") }
             let renewer = Renewer(
-                api: try GitLab(indexURL: index), store: uv, index: index, rescueFile: Settings.rescueFile
+                api: try GitLab(indexURL: index), store: try UV.locate(), index: index, rescueFile: Settings.rescueFile
             )
             switch try await renewer.run(today: Day.today()) {
             case .notDue(let expiresAt):

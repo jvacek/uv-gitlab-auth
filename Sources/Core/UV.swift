@@ -24,6 +24,14 @@ public struct UV: CredentialStore {
             .map(UV.init(executable:))
     }
 
+    /// `find`, for callers that can't go on without uv.
+    public static func locate() throws -> UV {
+        guard let uv = find() else {
+            throw AppError(message: "uv isn't installed. Install it from docs.astral.sh/uv, then try again.")
+        }
+        return uv
+    }
+
     public init(executable: URL) {
         self.executable = executable
     }
