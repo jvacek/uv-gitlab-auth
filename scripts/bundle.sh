@@ -45,6 +45,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
     <key>SUFeedURL</key><string>https://github.com/jvacek/uv-gitlab-auth/releases/latest/download/appcast.xml</string>
     <key>SUPublicEDKey</key><string>$(cat sparkle-public-key)</string>
     <key>SUEnableAutomaticChecks</key><true/>
+    <key>SUScheduledCheckInterval</key><integer>604800</integer>
     <key>SUAutomaticallyUpdate</key><true/>
 </dict>
 </plist>

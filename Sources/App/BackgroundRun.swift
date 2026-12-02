@@ -62,6 +62,11 @@ public final class BackgroundRun: NSObject, SPUUpdaterDelegate {
             return
         }
         self.updater = updater
+        // The agent runs daily, but updates are checked only as often as SUScheduledCheckInterval says.
+        if let last = updater.lastUpdateCheckDate, -last.timeIntervalSinceNow < updater.updateCheckInterval {
+            NSApp.terminate(nil)
+            return
+        }
         updater.checkForUpdatesInBackground()
     }
 

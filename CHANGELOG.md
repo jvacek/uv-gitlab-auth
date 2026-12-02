@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The app checks for updates once a week instead of every day
+
 ## 0.3.0
 
 2nd December 2026
