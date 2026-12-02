@@ -52,7 +52,7 @@ public struct Renewer: Sendable {
             return .notDue(expiresAt: info.expiresAt)
         }
 
-        let new: RotatedToken
+        let new: NewToken
         do {
             new = try await api.rotate(token, expiresAt: Day.adding(Self.newLifetimeDays, to: today))
         } catch let error as URLError {

@@ -1,15 +1,29 @@
 import Foundation
 
 public struct TokenInfo: Sendable, Equatable {
+    /// `granular` alone for a fine-grained token, whose rights are in `permissions` instead.
     public let scopes: Set<String>
+    /// What a fine-grained token may do. GitLab lists it from 19.5 on; nil before that.
+    public let permissions: Set<String>?
     public let expiresAt: Date?
 
-    public init(scopes: Set<String>, expiresAt: Date?) {
+    public init(scopes: Set<String>, permissions: Set<String>? = nil, expiresAt: Date?) {
         self.scopes = scopes
+        self.permissions = permissions
         self.expiresAt = expiresAt
     }
 
+    /// What a fine-grained token needs: finding the registries in the user's groups, reading them,
+    /// and renewing itself. Without a revoke or create permission, a leaked token can't make others.
+    static let groupPermissions = ["read_package", "read_group"]
+    static let userPermissions = ["read_group", "read_personal_access_token", "rotate_personal_access_token"]
+
     public var missingScopes: [String] {
+        if scopes.contains("granular") {
+            guard let permissions else { return [] }  // an older GitLab doesn't say, so trust it
+            return ["read_package", "read_group", "read_personal_access_token", "rotate_personal_access_token"]
+                .filter { !permissions.contains($0) }
+        }
         var missing: [String] = []
         if scopes.isDisjoint(with: ["read_api", "api"]) { missing.append("read_api") }
         if scopes.isDisjoint(with: ["self_rotate", "api"]) { missing.append("self_rotate") }
@@ -28,7 +42,8 @@ public struct Registry: Hashable, Sendable {
     }
 }
 
-public struct RotatedToken: Sendable {
+/// A token GitLab just created or rotated.
+public struct NewToken: Sendable {
     public let token: String
     public let expiresAt: Date
 }
@@ -56,7 +71,7 @@ public enum GitLabError: Error, LocalizedError {
 /// The token endpoints of the GitLab instance that serves a package registry.
 public protocol TokenAPI: Sendable {
     func tokenInfo(_ token: String) async throws -> TokenInfo
-    func rotate(_ token: String, expiresAt: Date) async throws -> RotatedToken
+    func rotate(_ token: String, expiresAt: Date) async throws -> NewToken
 }
 
 public struct GitLab: TokenAPI {
@@ -81,11 +96,13 @@ public struct GitLab: TokenAPI {
         String(api.absoluteString.dropLast("/api/v4".count))
     }
 
+    static let tokenName = "uv-gitlab-auth"
+
     /// GitLab's new token form with the name, description and scopes filled in.
     public func newTokenURL(description: String) -> URL {
         var url = URLComponents(string: "\(server)/-/user_settings/personal_access_tokens")!
         url.queryItems = [
-            URLQueryItem(name: "name", value: "uv-gitlab-auth"),
+            URLQueryItem(name: "name", value: Self.tokenName),
             URLQueryItem(name: "description", value: description),
             URLQueryItem(name: "scopes", value: "read_api,self_rotate"),
         ]
@@ -111,28 +128,57 @@ public struct GitLab: TokenAPI {
 
     public func tokenInfo(_ token: String) async throws -> TokenInfo {
         let body = try await request("GET", "personal_access_tokens/self", token: token) as? [String: Any] ?? [:]
+        let granular = body["granular_scopes"] as? [[String: Any]]
         return TokenInfo(
             scopes: Set(body["scopes"] as? [String] ?? []),
+            permissions: granular.map { Set($0.flatMap { $0["permissions"] as? [String] ?? [] }) },
             expiresAt: (body["expires_at"] as? String).flatMap(Day.parse)
         )
     }
 
+    /// The username of whoever the token belongs to.
+    public func username(_ token: String) async throws -> String {
+        let body = try await request("GET", "user", token: token) as? [String: Any] ?? [:]
+        return body["username"] as? String ?? ""
+    }
+
+    /// Creates a fine-grained token with what uv and renewal need. `token` is the OAuth token from
+    /// signing in: GitLab only lets a legacy token create tokens that can't do anything useful here.
+    public func createToken(_ token: String, description: String, expiresAt: Date) async throws -> NewToken {
+        let fields: [String: Any] = [
+            "name": Self.tokenName,
+            "description": description,
+            "expires_at": Day.format(expiresAt),
+            "granular_scopes": [
+                ["access": "all_memberships", "permissions": TokenInfo.groupPermissions],
+                ["access": "user", "permissions": TokenInfo.userPermissions],
+            ],
+        ]
+        let body = try await request(
+            "POST", "user/personal_access_tokens", token: token,
+            body: .json(try JSONSerialization.data(withJSONObject: fields))
+        ) as? [String: Any] ?? [:]
+        guard let new = body["token"] as? String else {
+            throw GitLabError.http(status: 200, body: "unexpected response when creating the token")
+        }
+        return NewToken(token: new, expiresAt: (body["expires_at"] as? String).flatMap(Day.parse) ?? expiresAt)
+    }
+
     /// Swaps the token for a new one. GitLab revokes the old token immediately.
-    public func rotate(_ token: String, expiresAt: Date) async throws -> RotatedToken {
+    public func rotate(_ token: String, expiresAt: Date) async throws -> NewToken {
         let body = try await request(
             "POST", "personal_access_tokens/self/rotate", token: token,
-            form: "expires_at=\(Day.format(expiresAt))"
+            body: .form("expires_at=\(Day.format(expiresAt))")
         ) as? [String: Any] ?? [:]
         // The old token is already revoked, so keep the new one even if the rest looks off.
         guard let new = body["token"] as? String else {
             throw GitLabError.http(status: 200, body: "unexpected rotate response")
         }
-        return RotatedToken(token: new, expiresAt: (body["expires_at"] as? String).flatMap(Day.parse) ?? expiresAt)
+        return NewToken(token: new, expiresAt: (body["expires_at"] as? String).flatMap(Day.parse) ?? expiresAt)
     }
 
-    /// Keeps nothing on disk, and follows no redirects: the token header would go along to
-    /// wherever they lead.
-    private static let session = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
+    /// Keeps nothing on disk, and follows no redirects: the token would go along to wherever they lead.
+    static let session = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
 
     private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
         func urlSession(
@@ -141,17 +187,35 @@ public struct GitLab: TokenAPI {
         ) async -> URLRequest? { nil }
     }
 
+    enum Body {
+        case form(String)
+        case json(Data)
+    }
+
     private func request(
-        _ method: String, _ path: String, token: String, form: String? = nil
+        _ method: String, _ path: String, token: String, body: Body? = nil
     ) async throws -> Any {
         var request = URLRequest(url: URL(string: "\(api.absoluteString)/\(path)")!, timeoutInterval: 30)
         request.httpMethod = method
-        request.setValue(token, forHTTPHeaderField: "PRIVATE-TOKEN")
-        if let form {
+        // GitLab takes personal access tokens and OAuth tokens alike this way.
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return try await Self.send(request, body: body)
+    }
+
+    /// Sends the request and returns the JSON GitLab answered with, or throws on any other answer.
+    static func send(_ request: URLRequest, body: Body?) async throws -> Any {
+        var request = request
+        switch body {
+        case .form(let form):
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             request.httpBody = Data(form.utf8)
+        case .json(let data):
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = data
+        case nil:
+            break
         }
-        let (data, response) = try await Self.session.data(for: request)
+        let (data, response) = try await session.data(for: request)
         let http = response as? HTTPURLResponse
         let status = http?.statusCode ?? 0
         if status == 401 { throw GitLabError.tokenRejected }

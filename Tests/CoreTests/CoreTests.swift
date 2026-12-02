@@ -62,6 +62,58 @@ func temporaryFile(_ content: String? = nil) throws -> URL {
     func missingScopes(scopes: [String], missing: [String]) {
         #expect(TokenInfo(scopes: Set(scopes), expiresAt: nil).missingScopes == missing)
     }
+
+    @Test func fineGrainedTokenWithEverything() {
+        let all = Set(TokenInfo.groupPermissions + TokenInfo.userPermissions)
+        #expect(TokenInfo(scopes: ["granular"], permissions: all, expiresAt: nil).missingScopes.isEmpty)
+    }
+
+    @Test func fineGrainedTokenWithoutRotate() {
+        let info = TokenInfo(scopes: ["granular"], permissions: ["read_package", "read_group", "read_personal_access_token"], expiresAt: nil)
+        #expect(info.missingScopes == ["rotate_personal_access_token"])
+    }
+
+    @Test func trustsAFineGrainedTokenGitLabDoesntDescribe() {
+        #expect(TokenInfo(scopes: ["granular"], permissions: nil, expiresAt: nil).missingScopes.isEmpty)
+    }
+}
+
+@Suite struct OAuth {
+    let signIn = SignIn(app: OAuthApp(server: URL(string: "https://gitlab.com")!, clientID: "app-id"), verifier: "v", state: "s")
+
+    /// The example from RFC 7636, appendix B.
+    @Test func pkceChallenge() {
+        #expect(SignIn.challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+    }
+
+    @Test func randomValuesAreURLSafe() {
+        let value = SignIn.random()
+        #expect(value.count == 43)
+        #expect(value.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" })
+    }
+
+    @Test func authorizeURL() throws {
+        let url = try #require(URLComponents(url: signIn.authorizeURL, resolvingAgainstBaseURL: false))
+        #expect(url.host == "gitlab.com" && url.path == "/oauth/authorize")
+        let items = Dictionary(uniqueKeysWithValues: (url.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+        #expect(items == [
+            "client_id": "app-id", "redirect_uri": "uv-gitlab-auth://oauth/callback", "response_type": "code",
+            "scope": "api", "state": "s", "code_challenge": SignIn.challenge("v"), "code_challenge_method": "S256",
+        ])
+    }
+
+    @Test func readsTheCode() throws {
+        #expect(try signIn.code(from: URL(string: "uv-gitlab-auth://oauth/callback?code=abc&state=s")!) == "abc")
+    }
+
+    @Test(arguments: [
+        "uv-gitlab-auth://oauth/callback?code=abc&state=other",
+        "uv-gitlab-auth://oauth/callback?code=abc",
+        "uv-gitlab-auth://oauth/callback?error=access_denied&error_description=The+resource+owner+denied&state=s",
+    ])
+    func refusesOtherAnswers(callback: String) {
+        #expect(throws: AppError.self) { try signIn.code(from: URL(string: callback)!) }
+    }
 }
 
 @Suite struct Due {
@@ -87,10 +139,10 @@ final class FakeAPI: TokenAPI, @unchecked Sendable {
     init(expires: String) { self.expires = expires }
 
     func tokenInfo(_ token: String) async throws -> TokenInfo { info(expires: expires) }
-    func rotate(_ token: String, expiresAt: Date) async throws -> RotatedToken {
+    func rotate(_ token: String, expiresAt: Date) async throws -> NewToken {
         if let rotateError { throw rotateError }
         rotatedTo.append(expiresAt)
-        return RotatedToken(token: "new-token", expiresAt: expiresAt)
+        return NewToken(token: "new-token", expiresAt: expiresAt)
     }
 }
 
