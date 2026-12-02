@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+2nd December 2026
+
+- Setup window
+  - New Test uv button: asks uv for a package from your registry the way a project would, and tells you if uv can't log in
+  - Background renewal shows whether macOS actually loaded it, not just whether it's allowed in Login Items, and checks again when you come back from System Settings
+  - Save no longer says renewal is running when it isn't
+- The Python CLI is gone, and the app no longer moves settings over from it. If you still use the CLI, set the app up from scratch.
+
 ## 0.2.0
 
 1st December 2026
