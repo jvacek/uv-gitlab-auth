@@ -221,6 +221,26 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
     }
 }
 
+@Suite struct IndexCheck {
+    @Test func passesWhenThePackageIsMissing() throws {
+        try UV.checkResult(status: 1, errors: "cause: Because uv-gitlab-auth-check was not found in the package registry and you require it")
+    }
+
+    @Test func passesWhenThePackageExists() throws {
+        try UV.checkResult(status: 0, errors: "")
+    }
+
+    @Test(arguments: [
+        "cause: Because uv-gitlab-auth-check was not found in the package registry\nhint: An index URL (https://gitlab.com/...) could not be queried due to a lack of valid authentication credentials (401 Unauthorized)",
+        "error: Failed to fetch: `https://gitlab.com/...` HTTP status client error (403 Forbidden)",
+        "error: Missing credentials for https://gitlab.com/...",
+        "error: Failed to fetch: connection refused",
+    ])
+    func failsOtherwise(errors: String) {
+        #expect(throws: UVError.self) { try UV.checkResult(status: 2, errors: errors) }
+    }
+}
+
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["GITLAB_TOKEN"] != nil))
 struct LiveGitLab {
     @Test func findsTheRegistries() async throws {

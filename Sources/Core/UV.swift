@@ -45,13 +45,50 @@ public struct UV: CredentialStore {
         _ = try auth(["login", index.withoutUserInfo.absoluteString, "--token", "-"], stdin: token)
     }
 
+    /// A package name no registry should have, so the lookup ends with "not found" instead of a download.
+    static let checkPackage = "uv-gitlab-auth-check"
+
+    /// Asks uv for a package from the registry the way a project would: the bare index URL, the
+    /// user's uv.toml, and the keychain. A 401 or 403 means uv didn't find or send the token.
+    public func checkIndex(_ index: URL) throws {
+        // An empty folder, so no project's settings get in the way.
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let result = try run(
+            ["pip", "compile", "-", "--index-url", index.withoutUserInfo.absoluteString,
+             "--no-deps", "--no-cache", "--python-version", "3.12", "--quiet"],
+            stdin: Self.checkPackage, in: folder
+        )
+        try Self.checkResult(status: result.status, errors: result.errors)
+    }
+
+    static func checkResult(status: Int32, errors: String) throws {
+        if status == 0 { return }  // someone published the name; GitLab still let uv in
+        if errors.contains("401") || errors.contains("403") || errors.contains("credentials") {
+            throw UVError(message: "uv couldn't log in to the registry. Click Save to store the token again.\n\(errors)")
+        }
+        guard errors.contains("not found in the package registry") else {
+            throw UVError(message: "uv couldn't reach the registry.\n\(errors)")
+        }
+    }
+
     private func auth(_ args: [String], stdin: String? = nil) throws -> String {
+        let result = try run(["auth"] + args, stdin: stdin, environment: ["UV_PREVIEW_FEATURES": UVConfig.nativeAuth])
+        guard result.status == 0 else {
+            throw UVError(message: "uv auth \(args[0]) failed: \(result.errors)")
+        }
+        return result.output
+    }
+
+    private func run(
+        _ args: [String], stdin: String? = nil, in folder: URL? = nil, environment: [String: String] = [:]
+    ) throws -> (status: Int32, output: String, errors: String) {
         let process = Process()
         process.executableURL = executable
-        process.arguments = ["auth"] + args
-        process.environment = ProcessInfo.processInfo.environment.merging(
-            ["UV_PREVIEW_FEATURES": UVConfig.nativeAuth]
-        ) { $1 }
+        process.arguments = args
+        process.currentDirectoryURL = folder
+        process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
         let output = Pipe()
         let errors = Pipe()
         let input = Pipe()
@@ -64,10 +101,9 @@ public struct UV: CredentialStore {
         let out = output.fileHandleForReading.readDataToEndOfFile()
         let err = errors.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            let detail = String(decoding: err, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            throw UVError(message: "uv auth \(args[0]) failed: \(detail)")
+        func text(_ data: Data) -> String {
+            String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return (process.terminationStatus, text(out), text(err))
     }
 }
