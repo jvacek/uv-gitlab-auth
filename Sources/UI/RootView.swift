@@ -20,8 +20,6 @@ public struct RootView: View {
     @State private var server: String
     /// A newly pasted token. Empty means keep the one in the keychain.
     @State private var token = ""
-    /// The token in the keychain, used to list registries when no new one is pasted.
-    @State private var savedToken: String?
     @State private var lookup = Lookup.idle
     @State private var registries: [Registry] = []
     @State private var selected: Registry?
@@ -51,7 +49,7 @@ public struct RootView: View {
         if !pastedToken.isEmpty { return pastedToken }
         // The saved token belongs to the saved server. Never send it to another one.
         guard let index = model.index, let saved = try? GitLab(indexURL: index), saved.api == gitlab?.api else { return nil }
-        return savedToken
+        return model.savedToken
     }
 
     private var gitlab: GitLab? {
@@ -131,7 +129,6 @@ public struct RootView: View {
         .task {
             guard live else { return }
             await model.refresh()
-            savedToken = model.currentToken()
         }
         .task(id: lookupKey) { if live { await findRegistries() } }
         // The diff is for one registry; Update and save must not apply a fix nobody saw.
@@ -266,7 +263,6 @@ public struct RootView: View {
                 self.conflict = nil
             }
             try await model.save(token: tokenInUse, index: registry.indexURL, registryName: registry.group)
-            savedToken = tokenInUse
             token = ""
         } catch let found as UVConfigConflict {
             conflict = found

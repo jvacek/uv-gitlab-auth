@@ -33,6 +33,8 @@ final class Model: ObservableObject {
     /// The registry already set up, or nil before the first setup.
     @Published private(set) var index = Settings.indexURL
     @Published private(set) var token = TokenState.loading
+    /// The token in the keychain, read again on every refresh because renewal replaces it.
+    @Published private(set) var savedToken: String?
     @Published private(set) var agent = Agent.State.off
     @Published private(set) var lastCheck = Settings.lastCheck
     @Published private(set) var busy = false
@@ -121,6 +123,7 @@ final class Model: ObservableObject {
         do {
             let gitlab = try GitLab(indexURL: url)
             let secret = try uv.readToken(index: url)
+            savedToken = secret
             let info = try await gitlab.tokenInfo(secret)
             token = .ok(expiresAt: info.expiresAt)
             // Setups saved before the name was kept only have the URL; look the group up once.
@@ -149,12 +152,6 @@ final class Model: ObservableObject {
     }
 
     private var repaired = false
-
-    /// The token uv uses now, for keeping it while switching registry.
-    func currentToken() -> String? {
-        guard let index, let uv = UV.find() else { return nil }
-        return try? uv.readToken(index: index)
-    }
 
     /// Stores the token for the registry, adds what uv needs to uv.toml and turns on renewal.
     /// Throws `UVConfigConflict` when uv.toml already lists the registry in a way that needs changing.
