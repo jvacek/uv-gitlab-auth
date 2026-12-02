@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2
+
+3rd December 2026
+
+### Added
+
+- Link to all release notes in the update window, and a Version History button when no update is found
+
 ## 0.5.1
 
 3rd December 2026
