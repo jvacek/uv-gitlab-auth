@@ -75,6 +75,11 @@ public struct RootView: View {
         return try? GitLab(server: url)
     }
 
+    private var saveTitle: String {
+        if conflict != nil { return "Update uv.toml" }
+        return model.index == nil || newToken != nil ? "Set up uv" : "Save"
+    }
+
     private var hasChanges: Bool {
         newToken != nil || (selected != nil && selected?.indexURL != model.index?.withoutUserInfo)
     }
@@ -122,11 +127,13 @@ public struct RootView: View {
                 }
             } footer: {
                 if gitlab == nil {
-                    Footnote("Enter an https address.", color: .red)
-                } else if hosted, signedIn != nil {
-                    Footnote("Save creates a token for uv on your account.")
-                } else if !hosted, model.index == nil {
-                    Footnote("Any token expiry works.")
+                    if !server.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Footnote("Enter an https address.", color: .red)
+                    }
+                } else if model.index == nil {
+                    // Setting up isn't the same as a project using the registry, which people expect.
+                    Footnote((hosted ? "" : "Any token expiry works. ")
+                        + "Set up uv gives uv the token and adds the registry to uv.toml. Each project still has to list the registry to use it.")
                 }
             }
 
@@ -152,7 +159,7 @@ public struct RootView: View {
                 }
                 Spacer()
                 if model.busy { ProgressView().controlSize(.small) }
-                Button(conflict == nil ? "Save" : "Update and save") { Task { await save() } }
+                Button(saveTitle) { Task { await save() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!hasChanges || selected == nil || lookup != .idle)
             }
@@ -164,7 +171,7 @@ public struct RootView: View {
             await model.refresh()
         }
         .task(id: lookupKey) { if live { await findRegistries() } }
-        // The diff is for one registry; Update and save must not apply a fix nobody saw.
+        // The diff is for one registry; Update uv.toml must not apply a fix nobody saw.
         .onChange(of: selected) { _ in conflict = nil }
         // Login Items changes happen in System Settings; catch up on return.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -251,7 +258,9 @@ public struct RootView: View {
         return DisclosureGroup(isExpanded: $showProject) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("Add this to pyproject.toml:").font(.callout).foregroundStyle(.secondary)
+                    Text("uv has the token. A project uses the registry once its pyproject.toml has this:")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Button("Copy") {
                         NSPasteboard.general.clearContents()
@@ -305,6 +314,7 @@ public struct RootView: View {
     private func save() async {
         guard let registry = selected, let tokenInUse else { return }
         model.notice = nil
+        let firstSetup = model.index == nil
         do {
             if let conflict {
                 try UVConfig.fix(path: conflict.path, index: registry.indexURL)
@@ -317,6 +327,8 @@ public struct RootView: View {
                 try await model.save(token: tokenInUse, index: registry.indexURL, registryName: registry.group)
             }
             token = ""
+            // The step setup can't do for you, shown while it's still fresh.
+            if firstSetup { showProject = true }
         } catch let found as UVConfigConflict {
             conflict = found
         } catch {

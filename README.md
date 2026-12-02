@@ -25,13 +25,14 @@ brew install --cask jvacek/tap/uv-gitlab-auth
 
 Open the app and pick where your registry lives:
 
-- **GitLab.com**: click **Sign in…** and approve in the browser. On **Save**, the app creates a
-  fine-grained token for uv that can only read packages, list your groups and renew itself, then
-  drops the sign-in.
+- **GitLab.com**: click **Sign in…** and approve in the browser. The app creates a fine-grained
+  token for uv that can only read packages, list your groups and renew itself, then drops the
+  sign-in. If you can see more than one registry, pick one and click **Set up uv**.
 - **Self-hosted**: enter your server and click **Create…** to make a token with the right scopes, then
-  paste it.
+  paste it, pick a registry and click **Set up uv**.
 
-Pick a registry and click **Save**. Projects then point at the registry without credentials:
+That gives uv the token, but a project only uses the registry once its `pyproject.toml` lists it,
+without credentials:
 
 ```toml
 [[tool.uv.index]]
@@ -47,7 +48,7 @@ it to one valid for 180 days. If that fails, you get a notification.
 
 - **Use one token per Mac.** Rotation revokes the old token, so machines sharing one lock each
   other out.
-- Save turns on uv's `native-auth` preview and adds an `explicit` index entry to
+- Setting up turns on uv's `native-auth` preview and adds an `explicit` index entry to
   `~/.config/uv/uv.toml`, so uv finds the keychain entry from any project. If the file already
   lists the registry, the app shows the diff first.
 - Renewal only runs from a copy in `/Applications` or `~/Applications`. You can turn it off in
