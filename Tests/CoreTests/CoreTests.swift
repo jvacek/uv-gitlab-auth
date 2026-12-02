@@ -32,7 +32,14 @@ func temporaryFile(_ content: String? = nil) throws -> URL {
     @Test func keepsThePortAndPathOfTheServer() throws {
         let gitlab = try GitLab(indexURL: URL(string: "https://git.example.com:8443/gitlab/api/v4/groups/7/-/packages/pypi/simple")!)
         #expect(gitlab.server == "https://git.example.com:8443/gitlab")
-        #expect(gitlab.newTokenURL.absoluteString.hasPrefix("https://git.example.com:8443/gitlab/-/user_settings/"))
+        #expect(gitlab.newTokenURL(description: "").absoluteString.hasPrefix("https://git.example.com:8443/gitlab/-/user_settings/"))
+    }
+
+    @Test func prefillsTheTokenForm() throws {
+        let url = try GitLab(server: URL(string: "https://gitlab.com")!).newTokenURL(description: "uv on Jo's Mac & more")
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!
+        #expect(query.first { $0.name == "description" }?.value == "uv on Jo's Mac & more")
+        #expect(query.first { $0.name == "scopes" }?.value == "read_api,self_rotate")
     }
 
     @Test func refusesPlainHTTP() {

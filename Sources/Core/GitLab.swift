@@ -23,6 +23,11 @@ public struct TokenInfo: Sendable, Equatable {
 public struct Registry: Hashable, Sendable {
     public let group: String
     public let indexURL: URL
+
+    public init(group: String, indexURL: URL) {
+        self.group = group
+        self.indexURL = indexURL
+    }
 }
 
 public struct RotatedToken: Sendable {
@@ -78,8 +83,15 @@ public struct GitLab: TokenAPI {
         String(api.absoluteString.dropLast("/api/v4".count))
     }
 
-    public var newTokenURL: URL {
-        URL(string: "\(server)/-/user_settings/personal_access_tokens?name=uv-gitlab-auth&scopes=read_api,self_rotate")!
+    /// GitLab's new token form with the name, description and scopes filled in.
+    public func newTokenURL(description: String) -> URL {
+        var url = URLComponents(string: "\(server)/-/user_settings/personal_access_tokens")!
+        url.queryItems = [
+            URLQueryItem(name: "name", value: "uv-gitlab-auth"),
+            URLQueryItem(name: "description", value: description),
+            URLQueryItem(name: "scopes", value: "read_api,self_rotate"),
+        ]
+        return url.url!
     }
 
     /// The topmost groups the token can see that have Python packages.
