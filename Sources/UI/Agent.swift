@@ -30,6 +30,9 @@ enum Agent {
 
     /// Writes the job and loads it, which also runs it once. Removes the agent older versions used.
     static func install() async throws {
+        guard !isTranslocated else {
+            throw AgentError(message: "Renewal can't start from this copy. Move uv GitLab Auth to Applications and open it from there.")
+        }
         if oldService.status != .notRegistered { try? await oldService.unregister() }
         try FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
         try PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0).write(to: plist)
@@ -40,10 +43,14 @@ enum Agent {
         }
     }
 
+    /// A quarantined app opened from Downloads or a disk image runs from a random read-only copy
+    /// that macOS deletes later. A job pointing there would stop running.
+    private static var isTranslocated: Bool { Bundle.main.bundlePath.contains("/AppTranslocation/") }
+
     /// Installs the job again when it isn't loaded or points somewhere else, like after the app moved.
     static func repairIfNeeded() async {
         let state = State.current
-        guard state != .disabled, state != .running || NSDictionary(contentsOf: plist) != job else { return }
+        guard !isTranslocated, state != .disabled, state != .running || NSDictionary(contentsOf: plist) != job else { return }
         do { try await install() } catch { log.error("\(error.localizedDescription, privacy: .public)") }
     }
 
