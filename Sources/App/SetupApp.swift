@@ -17,10 +17,26 @@ public struct SetupApp: App {
         }
         .windowResizability(.contentSize)
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About uv GitLab Auth") { showAbout() }
+            }
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { updaterController.checkForUpdates(nil) }
             }
         }
+    }
+
+    /// The standard About panel, with a link to the project in place of credits.
+    private func showAbout() {
+        let centered = NSMutableParagraphStyle()
+        centered.alignment = .center
+        let credits = NSAttributedString(string: "github.com/jvacek/uv-gitlab-auth", attributes: [
+            .link: URL(string: "https://github.com/jvacek/uv-gitlab-auth")!,
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+            .paragraphStyle: centered,
+        ])
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+        NSApp.activate(ignoringOtherApps: true)
     }
 }
 

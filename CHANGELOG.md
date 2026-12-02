@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Link to the GitHub page in the About window
+
 ## 0.5.2
 
 3rd December 2026
