@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.3
 
 ### Added
 
@@ -9,6 +9,7 @@
 ### Fixed
 
 - Updating a uv.toml entry for the registry that has no `name` now adds one, since uv requires a name on an explicit index. A uv.toml broken this way by an earlier version is offered the same fix
+- Homebrew deprecation warnings for the cask's `depends_on macos` and `postflight`
 
 ## 0.5.2
 

@@ -10,14 +10,14 @@ cask "uv-gitlab-auth" do
 
   # Sparkle updates the app; brew upgrade leaves it alone.
   auto_updates true
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "uv GitLab Auth.app"
 
   # The app isn't signed yet, so Gatekeeper would block the first launch of a quarantined copy.
   # Remove this once releases are signed and notarized.
-  postflight do
-    system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{appdir}/uv GitLab Auth.app"]
+  postflight_steps do
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/uv GitLab Auth.app"]
   end
 
   zap trash: [
