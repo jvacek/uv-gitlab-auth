@@ -453,6 +453,16 @@ private let previewRegistries = [
              registries: previewRegistries)
 }
 
+#Preview("Long error") {
+    RootView(model: Model(index: previewIndex, token: .ok(expiresAt: previewExpiry),
+                          notice: Notice(text: "uv wouldn't accept the change to uv.toml, so it was left as it is.\n"
+                              + "error: Failed to parse: uv.toml\nCaused by: TOML parse error at line 1, column 1\n"
+                              + "unknown field `preview-features`, expected one of "
+                              + Array(repeating: "`required-version`, `native-tls`, `offline`, `no-cache`, `cache-dir`", count: 12).joined(separator: ", "),
+                              isError: true, isBug: true)),
+             registries: previewRegistries)
+}
+
 #Preview("Outside Applications") {
     RootView(model: Model(index: previewIndex, token: .ok(expiresAt: previewExpiry), agent: .off, mayInstallAgent: false))
 }

@@ -95,6 +95,7 @@ struct ReportBugButton: View {
 struct ActionBar<Content: View>: View {
     let notice: Notice?
     let content: Content
+    static var noticeHeight: CGFloat { 120 }
 
     init(notice: Notice?, @ViewBuilder content: () -> Content) {
         self.notice = notice
@@ -104,10 +105,18 @@ struct ActionBar<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let notice {
-                Label(notice.text, systemImage: notice.isError ? "exclamationmark.triangle.fill" : "info.circle")
+                let label = Label(notice.text, systemImage: notice.isError ? "exclamationmark.triangle.fill" : "info.circle")
                     .foregroundStyle(notice.isError ? Color.red : Color.secondary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
+                // The window has a fixed height, so a long error (uv's can run to pages) scrolls
+                // here instead of pushing the form and the buttons out of the window.
+                ViewThatFits(in: .vertical) {
+                    label
+                    ScrollView { label.frame(maxWidth: .infinity, alignment: .leading) }
+                }
+                .frame(maxHeight: Self.noticeHeight)
+                .fixedSize(horizontal: false, vertical: true)  // as tall as a short notice, no taller
                 if notice.isBug { ReportBugButton(message: notice.text) }
             }
             HStack { content }
