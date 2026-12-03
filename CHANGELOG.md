@@ -5,6 +5,11 @@
 ### Added
 
 - Link to the GitHub page in the About window
+- Report Bug… under unexpected errors, which opens a new GitHub issue filled in with the error and the app, macOS and uv versions
+
+### Changed
+
+- When GitLab can't be reached, the window says so and offers Try again, instead of asking for a new token
 
 ### Fixed
 

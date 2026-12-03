@@ -72,6 +72,25 @@ struct DiffView: View {
     }
 }
 
+/// Opens a new GitHub issue filled in with the error and the versions involved.
+struct ReportBugButton: View {
+    let message: String
+
+    var body: some View {
+        Button("Report Bug…") {
+            let info = Bundle.main.infoDictionary
+            let app = [info?["CFBundleShortVersionString"], info?["CFBundleVersion"]]
+                .compactMap { $0 as? String }.joined(separator: " build ")
+            let url = BugReport.url(message: message, app: app.isEmpty ? "dev" : app,
+                                    macOS: ProcessInfo.processInfo.operatingSystemVersionString,
+                                    uv: UV.find()?.version())
+            NSWorkspace.shared.open(url)
+        }
+        .buttonStyle(.link)
+        .font(.callout)
+    }
+}
+
 /// Buttons pinned under a scrolling form, with the result of the last action above them.
 struct ActionBar<Content: View>: View {
     let notice: Notice?
@@ -89,6 +108,7 @@ struct ActionBar<Content: View>: View {
                     .foregroundStyle(notice.isError ? Color.red : Color.secondary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
+                if notice.isBug { ReportBugButton(message: notice.text) }
             }
             HStack { content }
         }
@@ -127,6 +147,7 @@ extension Health.Fix {
         case .restartRenewal: "Restart renewal"
         case .showInFinder: "Show in Finder"
         case .installUV: "Install uv"
+        case .retry: "Try again"
         }
     }
 }

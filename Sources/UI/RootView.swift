@@ -8,7 +8,7 @@ let windowSize = CGSize(width: 420, height: 440)
 enum Lookup: Equatable {
     case idle
     case searching
-    case failed(String)
+    case failed(String, isBug: Bool)
 }
 
 /// The app's one window: what's set up and whether it works, and the fields to set it up or change it.
@@ -118,8 +118,11 @@ public struct RootView: View {
                         }
                     }
                 }
-                if case .failed(let reason) = lookup {
-                    Label(reason, systemImage: "xmark.circle.fill").foregroundStyle(.red)
+                if case .failed(let reason, let isBug) = lookup {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(reason, systemImage: "xmark.circle.fill").foregroundStyle(.red)
+                        if isBug { ReportBugButton(message: reason) }
+                    }
                 }
                 if lookup == .searching {
                     LabeledContent("Registry") {
@@ -231,11 +234,15 @@ public struct RootView: View {
                     if !health.detail.isEmpty {
                         Text(health.detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
-                    if let fix = health.fix {
-                        Button(fix.title) { perform(fix) }
-                            .buttonStyle(.borderedProminent)
-                            .padding(.top, 4)
+                    HStack(spacing: 12) {
+                        if let fix = health.fix {
+                            Button(fix.title) { perform(fix) }
+                                .buttonStyle(.borderedProminent)
+                        }
+                        // Only an error the app didn't expect. A rejected token or a dropped connection isn't a bug.
+                        if case .failed(let reason) = model.token { ReportBugButton(message: reason) }
                     }
+                    .padding(.top, 4)
                 }
                 Spacer(minLength: 0)
             }
@@ -321,6 +328,7 @@ public struct RootView: View {
         case .turnOnRenewal, .restartRenewal: Task { await model.restartRenewal() }
         case .showInFinder: NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
         case .installUV: NSWorkspace.shared.open(URL(string: "https://docs.astral.sh/uv/getting-started/installation/")!)
+        case .retry: Task { await model.refresh() }
         }
     }
 
@@ -386,19 +394,19 @@ public struct RootView: View {
         do {
             // An OAuth token isn't an access token, and Save creates one with the right permissions.
             if tokenInUse != signedIn?.token, let missing = Model.missingScopes(try await gitlab.tokenInfo(tokenInUse)) {
-                lookup = .failed(missing)
+                lookup = .failed(missing, isBug: false)
                 return
             }
             let found = try await gitlab.registries(tokenInUse)
             guard !Task.isCancelled else { return }
             registries = found
             selected = found.first { $0.indexURL == model.index?.withoutUserInfo } ?? found.first
-            lookup = found.isEmpty ? .failed("This token can't see any group with Python packages.") : .idle
+            lookup = found.isEmpty ? .failed("This token can't see any group with Python packages.", isBug: false) : .idle
             // Right after signing in with only one registry to pick, there's nothing left to ask.
             // A uv.toml that needs a look stops the save and shows its changes.
             if found.count == 1, signedIn != nil, tokenInUse == signedIn?.token { await save() }
         } catch {
-            if !Task.isCancelled { lookup = .failed(error.localizedDescription) }
+            if !Task.isCancelled { lookup = .failed(error.localizedDescription, isBug: BugReport.isBug(error)) }
         }
     }
 }
@@ -436,7 +444,13 @@ private let previewRegistries = [
 }
 
 #Preview("Token rejected") {
-    RootView(model: Model(index: previewIndex, token: .failed(GitLabError.tokenRejected.localizedDescription)))
+    RootView(model: Model(index: previewIndex, token: .rejected))
+}
+
+#Preview("Error") {
+    RootView(model: Model(index: previewIndex, token: .ok(expiresAt: previewExpiry),
+                          notice: Notice(text: "uv auth login failed: error: Failed to parse: ~/.config/uv/uv.toml", isError: true, isBug: true)),
+             registries: previewRegistries)
 }
 
 #Preview("Outside Applications") {

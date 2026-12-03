@@ -87,10 +87,10 @@ public struct SignIn: Sendable {
         let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
         if let error = value("error") {
-            throw AppError(message: "GitLab didn't sign you in: \(value("error_description") ?? error)")
+            throw AppError(message: "GitLab didn't sign you in: \(value("error_description") ?? error)", isBug: false)
         }
         guard value("state") == state, let code = value("code") else {
-            throw AppError(message: "GitLab's answer didn't belong to this sign-in. Try again.")
+            throw AppError(message: "GitLab's answer didn't belong to this sign-in. Try again.", isBug: false)
         }
         return code
     }

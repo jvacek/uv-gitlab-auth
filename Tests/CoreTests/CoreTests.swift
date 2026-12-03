@@ -339,6 +339,46 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
     }
 }
 
+@Suite struct BugReports {
+    func query(_ url: URL) -> [String: String] {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!
+        return Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value!) })
+    }
+
+    @Test func fillsInTheIssue() {
+        let message = "uv auth login failed: error: Failed to parse: /Users/robin/.config/uv/uv.toml\n  cause: a + b"
+        let url = BugReport.url(message: message, app: "0.5.2 build 12", macOS: "Version 26.1", uv: "uv 0.13.5", home: "/Users/robin")
+        let fields = query(url)
+
+        #expect(url.absoluteString.hasPrefix("https://github.com/jvacek/uv-gitlab-auth/issues/new?"))
+        #expect(fields["title"] == "uv auth login failed: error: Failed to parse: ~/.config/uv/uv.toml")
+        #expect(fields["body"]!.contains("~/.config/uv/uv.toml\n  cause: a + b\n```"))
+        #expect(fields["body"]!.contains("- uv GitLab Auth 0.5.2 build 12\n- macOS Version 26.1\n- uv 0.13.5"))
+        #expect(!url.absoluteString.contains("robin"))
+    }
+
+    @Test(arguments: [
+        (GitLabError.tokenRejected as Error, false),
+        (GitLabError.notHTTPS("http://x"), false),
+        (GitLabError.http(status: 503, body: ""), false),
+        (GitLabError.http(status: 404, body: ""), true),
+        (URLError(.notConnectedToInternet), false),
+        (AppError(message: "Do this", isBug: false), false),
+        (AppError(message: "uv auth login failed"), true),
+        (CocoaError(.fileWriteNoPermission), true),
+    ])
+    func tellsBugsFromProblemsTheUserCanFix(error: Error, isBug: Bool) {
+        #expect(BugReport.isBug(error) == isBug)
+    }
+
+    @Test func staysShortEnoughForGitHub() {
+        let url = BugReport.url(message: String(repeating: "é", count: 20_000), app: "1", macOS: "1", uv: nil)
+        #expect(url.absoluteString.count <= 8000)
+        #expect(query(url)["body"]!.contains("éé…\n```"))
+        #expect(query(url)["body"]!.contains("- uv not found"))
+    }
+}
+
 @Suite struct IndexCheck {
     @Test func passesWhenThePackageIsMissing() throws {
         try UV.checkResult(status: 1, errors: "cause: Because uv-gitlab-auth-check was not found in the package registry and you require it")

@@ -32,7 +32,7 @@ enum Agent {
     /// Writes the job and loads it, which also runs it once. Removes the agent older versions used.
     static func install() async throws {
         guard mayInstall else {
-            throw AppError(message: "Renewal only runs from the Applications folder. Move uv GitLab Auth there and open it again.")
+            throw AppError(message: "Renewal only runs from the Applications folder. Move uv GitLab Auth there and open it again.", isBug: false)
         }
         if oldService.status != .notRegistered { try? await oldService.unregister() }
         try FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)

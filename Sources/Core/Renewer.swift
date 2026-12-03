@@ -58,7 +58,7 @@ public struct Renewer: Sendable {
         } catch let error as URLError {
             // GitLab may have rotated the token before the connection dropped, which revokes the old
             // one. That's no quiet offline run: the user has to hear about it now.
-            throw AppError(message: "The connection dropped while renewing the token (\(error.localizedDescription)). If uv can't sign in anymore, create a new token.")
+            throw AppError(message: "The connection dropped while renewing the token (\(error.localizedDescription)). If uv can't sign in anymore, create a new token.", isBug: false)
         }
         do {
             try store.storeToken(new.token, index: index)

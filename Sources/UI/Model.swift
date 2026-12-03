@@ -8,6 +8,11 @@ enum TokenState: Equatable {
     case ok(expiresAt: Date?)
     /// A renewal rotated the token but couldn't write it to the keychain; it waits in the rescue file.
     case rescued
+    /// GitLab answered 401: the token was revoked, expired or renewed elsewhere.
+    case rejected
+    /// No answer from GitLab, so nothing is known about the token.
+    case unreachable(String)
+    /// Anything else, which the app didn't expect.
     case failed(String)
     case noUV
 
@@ -19,7 +24,7 @@ enum TokenState: Equatable {
 /// The one-line verdict the status screen leads with, and the button that fixes it.
 struct Health: Equatable {
     enum Tone { case good, warning, bad }
-    enum Fix { case newToken, saveRescued, approveLoginItem, turnOnRenewal, restartRenewal, showInFinder, installUV }
+    enum Fix { case newToken, saveRescued, approveLoginItem, turnOnRenewal, restartRenewal, showInFinder, installUV, retry }
 
     var tone: Tone
     var title: String
@@ -30,9 +35,11 @@ struct Health: Equatable {
 struct Notice: Equatable {
     var text: String
     var isError = false
+    /// Offers Report Bug…, for an error the user can't fix themselves.
+    var isBug = false
 
     static func error(_ error: Error) -> Notice {
-        Notice(text: error.localizedDescription, isError: true)
+        Notice(text: error.localizedDescription, isError: true, isBug: BugReport.isBug(error))
     }
 }
 
@@ -83,6 +90,11 @@ final class Model: ObservableObject {
             return nil
         case .noUV:
             return Health(tone: .bad, title: "uv isn't installed", detail: "Install uv, then open this window again.", fix: .installUV)
+        case .rejected:
+            return Health(tone: .bad, title: "uv can't sign in to GitLab",
+                          detail: GitLabError.tokenRejected.localizedDescription, fix: .newToken)
+        case .unreachable(let reason):
+            return Health(tone: .warning, title: "Can't reach GitLab", detail: reason, fix: .retry)
         case .failed(let reason):
             return Health(tone: .bad, title: "uv can't sign in to GitLab", detail: reason, fix: .newToken)
         case .rescued:
@@ -140,6 +152,12 @@ final class Model: ObservableObject {
                 Settings.registryName = match.group
                 objectWillChange.send()
             }
+        } catch GitLabError.tokenRejected {
+            token = .rejected
+        } catch let error as URLError {
+            token = .unreachable(error.localizedDescription)
+        } catch GitLabError.http(let status, let body) where status >= 500 {
+            token = .unreachable(GitLabError.http(status: status, body: body).localizedDescription)
         } catch {
             token = .failed(error.localizedDescription)
         }
@@ -167,7 +185,7 @@ final class Model: ObservableObject {
         busy = true
         defer { busy = false }
         let info = try await GitLab(indexURL: url).tokenInfo(token)
-        if let missing = Self.missingScopes(info) { throw AppError(message: missing) }
+        if let missing = Self.missingScopes(info) { throw AppError(message: missing, isBug: false) }
         try await store(index: url, registryName: registryName) { token }
     }
 
@@ -257,7 +275,7 @@ final class Model: ObservableObject {
         for _ in 0..<15 where Settings.lastCheck == before {
             try? await Task.sleep(for: .seconds(1))
         }
-        notice = Settings.lastCheck == before ? Notice(text: "Renewal didn't run.", isError: true) : nil
+        notice = Settings.lastCheck == before ? Notice(text: "Renewal didn't run.", isError: true, isBug: true) : nil
         await refresh()
     }
 

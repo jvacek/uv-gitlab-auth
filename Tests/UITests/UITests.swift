@@ -10,7 +10,9 @@ func daysAgo(_ days: Int) -> Date { Date().addingTimeInterval(-Double(days) * 86
 @MainActor @Suite struct Verdicts {
     @Test(arguments: [
         (TokenState.noUV, Agent.State.running, Health.Tone.bad, Health.Fix?.some(.installUV)),
-        (.failed("rejected"), .running, .bad, .newToken),
+        (.rejected, .running, .bad, .newToken),
+        (.unreachable("offline"), .running, .warning, .retry),
+        (.failed("uv auth token failed"), .running, .bad, .newToken),
         (.rescued, .running, .warning, .saveRescued),
         (.ok(expiresAt: nil), .running, .good, nil),
         (.ok(expiresAt: nil), .cantStart, .warning, .restartRenewal),

@@ -27,7 +27,7 @@ public struct UV: CredentialStore {
     /// `find`, for callers that can't go on without uv.
     public static func locate() throws -> UV {
         guard let uv = find() else {
-            throw AppError(message: "uv isn't installed. Install it from docs.astral.sh/uv, then try again.")
+            throw AppError(message: "uv isn't installed. Install it from docs.astral.sh/uv, then try again.", isBug: false)
         }
         return uv
     }
@@ -70,6 +70,12 @@ public struct UV: CredentialStore {
         guard errors.contains("not found in the package registry") else {
             throw AppError(message: "uv couldn't reach the registry.\n\(errors)")
         }
+    }
+
+    /// Such as "uv 0.13.5 (46776a95d 2026-10-21 aarch64-apple-darwin)".
+    public func version() -> String? {
+        guard let result = try? run(["--version"]), result.status == 0 else { return nil }
+        return result.output
     }
 
     private func auth(_ args: [String], stdin: String? = nil) throws -> String {
