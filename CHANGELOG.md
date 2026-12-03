@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.1
+
+3rd December 2026
+
+### Fixed
+
+- With a uv older than 0.11.22, which can't read `preview-features` from uv.toml, the app now says to update uv instead of showing uv's parse error
+- A long error no longer pushes the form and buttons out of the window. It scrolls in its own space above the buttons
+
 ## 0.6.0
 
 3rd December 2026
