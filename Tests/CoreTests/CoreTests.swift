@@ -301,6 +301,19 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
         #expect(try String(contentsOf: path, encoding: .utf8) == native + "\n" + fixed + "\n" + other)
         #expect(try !UVConfig.configure(path: path, index: index))
     }
+
+    /// uv refuses an explicit index without a name, so the fix names it.
+    @Test(arguments: ["", "explicit = true\n"])
+    func namesAnUnnamedEntry(explicit: String) throws {
+        let unnamed = "[[index]]\nurl = \"https://__token__@gitlab.com/api/v4/groups/123/-/packages/pypi/simple\"\n" + explicit
+        let path = try temporaryFile(native + unnamed)
+        #expect(throws: UVConfigConflict.self) { try UVConfig.configure(path: path, index: index) }
+
+        try UVConfig.fix(path: path, index: index)
+
+        #expect(try String(contentsOf: path, encoding: .utf8) == native + "[[index]]\nname = \"uv-gitlab-auth\"\nurl = \"https://__token__@gitlab.com/api/v4/groups/123/-/packages/pypi/simple\"\nexplicit = true\n")
+        #expect(try !UVConfig.configure(path: path, index: index))
+    }
 }
 
 @Suite struct IndexCheck {

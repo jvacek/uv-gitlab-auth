@@ -6,6 +6,10 @@
 
 - Link to the GitHub page in the About window
 
+### Fixed
+
+- Updating a uv.toml entry for the registry that has no `name` now adds one, since uv requires a name on an explicit index. A uv.toml broken this way by an earlier version is offered the same fix
+
 ## 0.5.2
 
 3rd December 2026

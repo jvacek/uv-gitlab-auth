@@ -41,8 +41,9 @@ public enum UVConfig {
         return true
     }
 
-    /// Edits the user's own entry for this registry in place: the username goes into its URL and
-    /// it becomes explicit. Everything else in it stays as it is.
+    /// Edits the user's own entry for this registry in place: the username goes into its URL, it
+    /// becomes explicit, and gets a name if it has none, which uv requires of an explicit index.
+    /// Everything else in it stays as it is.
     public static func fix(path: URL, index: URL) throws {
         let text = try String(contentsOf: path, encoding: .utf8)
         try write(try configured(fixedIndex(text, index: index), index: index, path: path), to: path)
@@ -65,7 +66,7 @@ public enum UVConfig {
         if sameURL.isEmpty {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             text = trimmed.isEmpty ? entry(for: index) : trimmed + "\n\n" + entry(for: index)
-        } else if !sameURL.contains(where: { $0.url.contains("\(UV.username)@") && $0.explicit }) {
+        } else if !sameURL.contains(where: { $0.url.contains("\(UV.username)@") && $0.explicit && $0.named }) {
             let after = try configured(fixedIndex(original, index: index), index: index, path: path)
             throw UVConfigConflict(path: path, before: original, after: after)
         }
@@ -75,13 +76,18 @@ public enum UVConfig {
     static func fixedIndex(_ text: String, index: URL) -> String {
         var lines = text.components(separatedBy: "\n")
         let url = usernameURL(for: index)
+        // Bottom up, and within a block, so each insert leaves the line numbers still to use intact.
         for block in scan(text).indexes.reversed() where isSame(block.url, index) {
+            let keyIndent = indent(of: lines[block.urlLine!])
+            lines[block.urlLine!] = keyIndent + "url = \"\(url)\""
             if let line = block.explicitLine {
                 lines[line] = indent(of: lines[line]) + "explicit = true"
             } else {
-                lines.insert(indent(of: lines[block.urlLine!]) + "explicit = true", at: block.lines.upperBound)
+                lines.insert(keyIndent + "explicit = true", at: block.lines.upperBound)
             }
-            lines[block.urlLine!] = indent(of: lines[block.urlLine!]) + "url = \"\(url)\""
+            if !block.named {
+                lines.insert(keyIndent + "name = \"\(indexName)\"", at: block.lines.lowerBound + 1)
+            }
         }
         return lines.joined(separator: "\n")
     }
@@ -114,6 +120,7 @@ public enum UVConfig {
     struct Index {
         var url = ""
         var explicit = false
+        var named = false
         var urlLine: Int?
         var explicitLine: Int?
         /// From the [[index]] line to the last key of the block.
@@ -171,6 +178,8 @@ public enum UVConfig {
             case ("index", "url"):
                 scan.indexes[scan.indexes.count - 1].url = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
                 scan.indexes[scan.indexes.count - 1].urlLine = number
+            case ("index", "name"):
+                scan.indexes[scan.indexes.count - 1].named = true
             case ("index", "explicit"):
                 scan.indexes[scan.indexes.count - 1].explicit = value == "true"
                 scan.indexes[scan.indexes.count - 1].explicitLine = number
