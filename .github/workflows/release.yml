@@ -78,9 +78,7 @@ jobs:
           eval "$(ssh-agent -s)"
           ssh-add - <<< "$TAP_DEPLOY_KEY"
           git clone git@github.com:jvacek/homebrew-tap.git tap
-          mkdir -p tap/Casks
-          sed -e "s/@VERSION@/$VERSION/" -e "s/@SHA256@/$SHA/" -e '/^# The release workflow/d' \
-            packaging/uv-gitlab-auth.rb > tap/Casks/uv-gitlab-auth.rb
+          scripts/cask.sh "$VERSION" "$SHA" tap/Casks/uv-gitlab-auth.rb
           cd tap
           git add Casks
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \

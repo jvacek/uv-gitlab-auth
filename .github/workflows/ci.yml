@@ -10,7 +10,14 @@ jobs:
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
+      # The config tests have uv parse each uv.toml they write.
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: swift test
+      # The newest Homebrew, since that's what warns users about deprecated cask syntax.
+      - name: Check the cask
+        run: |
+          brew update --quiet
+          scripts/cask.sh 0.0.0 "$(printf '0%.0s' {1..64})" "$RUNNER_TEMP/uv-gitlab-auth.rb"
       - run: scripts/bundle.sh 0.0.0
       - uses: actions/upload-artifact@v7
         with:
