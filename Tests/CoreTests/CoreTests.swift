@@ -500,6 +500,23 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
     }
 }
 
+@Suite struct UVVersion {
+    @Test func readsTheNumber() {
+        #expect(UV.versionNumber("uv 0.13.5 (46776a95d 2026-10-21 aarch64-apple-darwin)") == [0, 13, 5])
+        #expect(UV.versionNumber("uv 0.11.22") == [0, 11, 22])
+        #expect(UV.versionNumber("uv 0.12.0-rc1 (abc)") == [0, 12, 0])
+        #expect(UV.versionNumber("something else") == nil)
+    }
+
+    @Test func comparesToTheMinimum() throws {
+        let old = try #require(UV.versionNumber("uv 0.11.21"))
+        let new = try #require(UV.versionNumber("uv 0.11.22"))
+        #expect(old.lexicographicallyPrecedes(UV.minimumVersion))
+        #expect(!new.lexicographicallyPrecedes(UV.minimumVersion))
+        #expect(![0, 12, 0].lexicographicallyPrecedes(UV.minimumVersion))
+    }
+}
+
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["GITLAB_TOKEN"] != nil))
 struct LiveGitLab {
     @Test func findsTheRegistries() async throws {

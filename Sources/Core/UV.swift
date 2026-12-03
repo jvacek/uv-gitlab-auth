@@ -75,6 +75,14 @@ public struct UV: CredentialStore {
     /// Throws when uv wouldn't accept the text as its config, so the app never writes a uv.toml
     /// that stops uv working.
     public func checkConfig(_ text: String) throws {
+        if let version = version(), let number = Self.versionNumber(version), number.lexicographicallyPrecedes(Self.minimumVersion) {
+            throw AppError(
+                message: "uv \(number.map(String.init).joined(separator: ".")) is too old to read preview-features from uv.toml. "
+                    + "Update it to \(Self.minimumVersion.map(String.init).joined(separator: ".")) or newer "
+                    + "(uv self update, or brew upgrade uv), then try again.",
+                isBug: false
+            )
+        }
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -92,6 +100,18 @@ public struct UV: CredentialStore {
     public func version() -> String? {
         guard let result = try? run(["--version"]), result.status == 0 else { return nil }
         return result.output
+    }
+
+    /// The first uv that accepts `preview-features` in uv.toml.
+    static let minimumVersion = [0, 11, 22]
+
+    /// [0, 13, 5] from "uv 0.13.5 (...)"; nil when the output isn't in that shape.
+    static func versionNumber(_ version: String) -> [Int]? {
+        let words = version.split(separator: " ")
+        guard words.count >= 2, words[0] == "uv" else { return nil }
+        let parts = words[1].split(separator: ".").map { Int($0.prefix { $0.isNumber }) }
+        guard parts.count >= 3, !parts.contains(nil) else { return nil }
+        return parts.compactMap { $0 }
     }
 
     private func auth(_ args: [String], stdin: String? = nil) throws -> String {
