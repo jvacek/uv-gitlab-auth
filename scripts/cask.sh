@@ -12,7 +12,7 @@ mkdir -p "$(dirname "$OUT")"
 sed -e "s/@VERSION@/$VERSION/" -e "s/@SHA256@/$SHA/" -e '/^# The release workflow/d' \
   packaging/uv-gitlab-auth.rb > "$OUT"
 
-if ! warnings=$(HOMEBREW_NO_AUTO_UPDATE=1 brew ruby \
+if ! warnings=$(HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_DEVELOPER=1 brew ruby \
   -e 'Cask::CaskLoader::FromPathLoader.new(ARGV[0]).load(config: nil)' "$OUT" 2>&1 >/dev/null) \
   || [[ -n $warnings ]]; then
   echo "Homebrew warned about the cask:" >&2

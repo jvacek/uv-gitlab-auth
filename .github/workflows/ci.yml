@@ -12,6 +12,8 @@ jobs:
       - uses: actions/checkout@v7
       # The config tests have uv parse each uv.toml they write.
       - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
       - run: swift test
       # The newest Homebrew, since that's what warns users about deprecated cask syntax.
       - name: Check the cask
