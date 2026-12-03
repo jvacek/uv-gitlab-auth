@@ -72,6 +72,22 @@ public struct UV: CredentialStore {
         }
     }
 
+    /// Throws when uv wouldn't accept the text as its config, so the app never writes a uv.toml
+    /// that stops uv working.
+    public func checkConfig(_ text: String) throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "uv.toml")
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        // Reads the config and nothing else: no Python, no network.
+        let result = try run(["--config-file", file.path, "--offline", "tool", "dir"], in: folder)
+        guard result.status == 0 else {
+            throw AppError(message: "uv wouldn't accept the change to uv.toml, so it was left as it is.\n"
+                + result.errors.replacingOccurrences(of: file.path, with: "uv.toml"))
+        }
+    }
+
     /// Such as "uv 0.13.5 (46776a95d 2026-10-21 aarch64-apple-darwin)".
     public func version() -> String? {
         guard let result = try? run(["--version"]), result.status == 0 else { return nil }

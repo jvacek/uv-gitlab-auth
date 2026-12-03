@@ -14,6 +14,10 @@
 ### Fixed
 
 - Updating a uv.toml entry for the registry that has no `name` now adds one, since uv requires a name on an explicit index. A uv.toml broken this way by an earlier version is offered the same fix
+- uv.toml edits handle the rest of TOML: inline `index = [...]` lists, `preview = false`, other preview features already listed, `[[ index ]]` with spaces, quotes and comments in values, and a host in capitals. Comments, quote style and Windows line endings are kept
+- Switching to another registry updates the app's uv.toml entry instead of adding a second one
+- uv checks every uv.toml change before it's written, so the app never leaves a file uv refuses
+- A uv.toml that can't be read as text is left alone instead of being replaced
 - Homebrew deprecation warnings for the cask's `depends_on macos` and `postflight`
 
 ## 0.5.2

@@ -224,7 +224,7 @@ final class Model: ObservableObject {
     /// `token` runs once uv.toml is in order, so a uv.toml that needs a look first doesn't cost a new token.
     private func store(index url: URL, registryName: String, token: () async throws -> String) async throws {
         let uv = try UV.locate()
-        try UVConfig.configure(path: UVConfig.defaultPath, index: url)
+        try UVConfig.configure(path: UVConfig.defaultPath, index: url, validate: uv.checkConfig)
         try uv.storeToken(try await token(), index: url)
         Settings.indexURL = url
         Settings.registryName = registryName

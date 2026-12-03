@@ -50,7 +50,8 @@ it to one valid for 180 days. If that fails, you get a notification.
   other out.
 - Setting up turns on uv's `native-auth` preview and adds an `explicit` index entry to
   `~/.config/uv/uv.toml`, so uv finds the keychain entry from any project. If the file already
-  lists the registry, the app shows the diff first.
+  lists the registry, the app shows the diff first. It edits only those lines, keeps comments and
+  formatting, and has uv check the result before writing it.
 - Renewal only runs from a copy in `/Applications` or `~/Applications`. You can turn it off in
   System Settings › Login Items.
 - Other tools can read the token too, for example for a Docker build secret:

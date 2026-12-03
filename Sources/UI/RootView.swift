@@ -356,7 +356,7 @@ public struct RootView: View {
         let firstSetup = model.index == nil
         do {
             if let conflict {
-                try UVConfig.fix(path: conflict.path, index: registry.indexURL)
+                try UVConfig.fix(path: conflict.path, index: registry.indexURL, validate: try UV.locate().checkConfig)
                 self.conflict = nil
             }
             if hosted, let signedIn {

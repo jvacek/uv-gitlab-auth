@@ -287,9 +287,110 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
         #expect(try !UVConfig.configure(path: path, index: index))
     }
 
-    @Test func asksBeforeEditingOtherPreviewFeatures() throws {
-        let path = try temporaryFile("preview-features = [\"json-output\"]\n")
+    static let plain = "https://gitlab.com/api/v4/groups/123/-/packages/pypi/simple"
+    static let user = "https://__token__@gitlab.com/api/v4/groups/123/-/packages/pypi/simple"
+    static let other = "https://gitlab.com/api/v4/groups/999/-/packages/pypi/simple"
+
+    /// Files that can be set up without asking: what they become.
+    @Test(arguments: [
+        // Other preview features: native-auth joins them, in the list's own layout.
+        ("preview-features = [\"json-output\"]\n",
+         "preview-features = [\"json-output\", \"native-auth\"]\n\n" + UVConfig.entry(for: index)),
+        ("preview-features = [\n  # mine\n  \"json-output\",\n]\n",
+         "preview-features = [\n  # mine\n  \"json-output\",\n  \"native-auth\",\n]\n\n" + UVConfig.entry(for: index)),
+        ("preview-features = []\n",
+         "preview-features = [\"native-auth\"]\n\n" + UVConfig.entry(for: index)),
+        // uv refuses preview next to preview-features, and false is its default anyway.
+        ("preview = false  # not yet\n",
+         "preview-features = [\"native-auth\"]  # not yet\n\n" + UVConfig.entry(for: index)),
+        // Indexes as an inline array can't be followed by a [[index]] block.
+        ("preview = true\nindex = [{ name = \"other\", url = \"\(other)\" }]\n",
+         "preview = true\nindex = [{ name = \"other\", url = \"\(other)\" }, { name = \"uv-gitlab-auth\", url = \"\(user)\", explicit = true }]\n"),
+        // The entry this app added for a registry used before moves to this one.
+        ("preview = true\n[[index]]\nname = \"uv-gitlab-auth\"\nurl = \"\(other.replacingOccurrences(of: "://", with: "://__token__@"))\"\nexplicit = true\n",
+         "preview = true\n[[index]]\nname = \"uv-gitlab-auth\"\nurl = \"\(user)\"\nexplicit = true\n"),
+        // Top-level keys go before the first table.
+        ("[pip]\nindex-url = \"\(other)\"\n",
+         "preview-features = [\"native-auth\"]\n[pip]\nindex-url = \"\(other)\"\n\n" + UVConfig.entry(for: index)),
+        // A # inside a string isn't a comment.
+        ("preview = true\ncache-dir = \"/tmp/a#b\"\n",
+         "preview = true\ncache-dir = \"/tmp/a#b\"\n\n" + UVConfig.entry(for: index)),
+    ])
+    func setsUpWithoutAsking(original: String, expected: String) throws {
+        let path = try temporaryFile(original)
+        #expect(try UVConfig.configure(path: path, index: index))
+        #expect(try String(contentsOf: path, encoding: .utf8) == expected)
+        #expect(try !UVConfig.configure(path: path, index: index))
+        try expectUVAccepts(path)
+    }
+
+    /// Entries for this registry that need changing: what Update uv.toml makes of them.
+    @Test(arguments: [
+        // Spaces in the header, a comment on the URL, single quotes: all kept.
+        ("preview = true\n[[ index ]]\nname = \"gitlab\"\nurl = '\(plain)'  # work\n",
+         "preview = true\n[[ index ]]\nname = \"gitlab\"\nurl = '\(user)'  # work\nexplicit = true\n"),
+        // The same registry, with the host in capitals.
+        ("preview = true\n[[index]]\nname = \"gitlab\"\nurl = \"\(plain.replacingOccurrences(of: "gitlab.com", with: "GitLab.com"))\"\n",
+         "preview = true\n[[index]]\nname = \"gitlab\"\nurl = \"\(user)\"\nexplicit = true\n"),
+        // Inline, unnamed.
+        ("preview = true\nindex = [{ url = \"\(plain)\" }]\n",
+         "preview = true\nindex = [{ name = \"uv-gitlab-auth\", url = \"\(user)\", explicit = true }]\n"),
+        // Windows line endings, unnamed and indented.
+        ("preview = true\r\n[[index]]\r\n  url = \"\(plain)\"\r\n  explicit = false\r\n",
+         "preview = true\r\n[[index]]\r\n  name = \"uv-gitlab-auth\"\r\n  url = \"\(user)\"\r\n  explicit = true\r\n"),
+    ])
+    func updatesAnEntryForTheRegistry(original: String, expected: String) throws {
+        let path = try temporaryFile(original)
+        let conflict = try #require(throws: UVConfigConflict.self) { try UVConfig.configure(path: path, index: index) }
+        #expect(conflict.after == expected)
+        try UVConfig.fix(path: path, index: index)
+        #expect(try String(contentsOf: path, encoding: .utf8) == expected)
+        #expect(try !UVConfig.configure(path: path, index: index))
+        try expectUVAccepts(path)
+    }
+
+    @Test(arguments: [
+        "preview = true\n[[index]\nurl = \"x\"\n",
+        "preview-features = \"native-auth\"\n",
+    ])
+    func leavesAFileItCantReadAlone(original: String) throws {
+        let path = try temporaryFile(original)
+        let error = try #require(throws: AppError.self) { try UVConfig.configure(path: path, index: index) }
+        #expect(!error.isBug)
+        #expect(try String(contentsOf: path, encoding: .utf8) == original)
+    }
+
+    @Test func readsPastStringsThatLookLikeSettings() throws {
+        let scan = try TOMLScan("\u{FEFF}a = '''\n[[index]]\nurl = \"\(Self.plain)\"\n'''\nb = \"\"\"\nx\\\n  \"\"\"\"\nc = \"\\\"# [[index]]\"\n[[index]]\nurl = \"\\u0068ttps://x\"\n")
+        #expect(scan.start == 3)
+        #expect(scan.indexes.map(\.url) == ["https://x"])
+    }
+
+    @Test func leavesAFileThatIsntTextAlone() throws {
+        let path = try temporaryFile()
+        try FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let original = Data([0xFF, 0xFE, 0x00, 0x41])
+        try original.write(to: path)
         #expect(throws: AppError.self) { try UVConfig.configure(path: path, index: index) }
+        #expect(try Data(contentsOf: path) == original)
+    }
+
+    @Test(.enabled(if: UV.find() != nil)) func uvChecksTheConfig() throws {
+        let uv = try #require(UV.find())
+        try uv.checkConfig(native + "\n" + entry)
+        let error = try #require(throws: AppError.self) {
+            try uv.checkConfig("[[index]]\nurl = \"\(Self.user)\"\nexplicit = true\n")
+        }
+        #expect(error.message.contains("requires a `name`"))
+        #expect(!error.message.contains(FileManager.default.temporaryDirectory.path))
+    }
+
+    @Test func writesNothingValidationRejects() throws {
+        let path = try temporaryFile("")
+        #expect(throws: AppError.self) {
+            try UVConfig.configure(path: path, index: index) { _ in throw AppError(message: "no") }
+        }
+        #expect(try String(contentsOf: path, encoding: .utf8) == "")
     }
 
     @Test func asksBeforeReplacingAnIndexForTheSameURL() throws {
