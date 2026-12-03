@@ -19,6 +19,22 @@ func temporaryFile(_ content: String? = nil) throws -> URL {
     return url
 }
 
+/// Has the uv on PATH parse the file, so a config uv rejects can't pass on matching strings alone.
+/// Without uv it passes locally, but CI must have it.
+func expectUVAccepts(_ path: URL, sourceLocation: SourceLocation = #_sourceLocation) throws {
+    let process = Process()
+    let errors = Pipe()
+    process.executableURL = URL(filePath: "/usr/bin/env")
+    process.arguments = ["uv", "--config-file", path.path, "--offline", "tool", "dir"]
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = errors
+    try process.run()
+    let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    process.waitUntilExit()
+    if process.terminationStatus == 127 && ProcessInfo.processInfo.environment["CI"] == nil { return }
+    #expect(process.terminationStatus == 0, "uv rejected the config: \(message)", sourceLocation: sourceLocation)
+}
+
 @Suite struct URLs {
     @Test(arguments: [
         ("https://gitlab.com/api/v4/groups/123/-/packages/pypi/simple", "https://gitlab.com/api/v4"),
@@ -232,6 +248,7 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
         let path = try temporaryFile()
         #expect(try UVConfig.configure(path: path, index: index))
         #expect(try String(contentsOf: path, encoding: .utf8) == native + "\n" + entry)
+        try expectUVAccepts(path)
     }
 
     @Test func keepsExistingSettings() throws {
@@ -239,6 +256,7 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
         let path = try temporaryFile(other)
         try UVConfig.configure(path: path, index: index)
         #expect(try String(contentsOf: path, encoding: .utf8) == native + other.trimmingCharacters(in: .newlines) + "\n\n" + entry)
+        try expectUVAccepts(path)
     }
 
     @Test func writesThroughASymlink() throws {
@@ -286,6 +304,9 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
             DiffLine(.added, "explicit = true"),
         ])
         #expect(try String(contentsOf: path, encoding: .utf8) == original)
+
+        let proposed = try temporaryFile(conflict.after)
+        try expectUVAccepts(proposed)
     }
 
     @Test func fixesTheEntryInPlace() throws {
@@ -300,6 +321,7 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
             .replacingOccurrences(of: "explicit = false", with: "explicit = true")
         #expect(try String(contentsOf: path, encoding: .utf8) == native + "\n" + fixed + "\n" + other)
         #expect(try !UVConfig.configure(path: path, index: index))
+        try expectUVAccepts(path)
     }
 
     /// uv refuses an explicit index without a name, so the fix names it.
@@ -313,6 +335,7 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
 
         #expect(try String(contentsOf: path, encoding: .utf8) == native + "[[index]]\nname = \"uv-gitlab-auth\"\nurl = \"https://__token__@gitlab.com/api/v4/groups/123/-/packages/pypi/simple\"\nexplicit = true\n")
         #expect(try !UVConfig.configure(path: path, index: index))
+        try expectUVAccepts(path)
     }
 }
 
