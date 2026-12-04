@@ -31,8 +31,33 @@ public enum UVConfig {
     }
 
     public static func entry(for index: URL, newline: String = "\n") -> String {
-        ["[[index]]", "name = \"\(indexName)\"", "url = \"\(usernameURL(for: index))\"", "explicit = true", ""]
+        ["[[index]]", "name = \"\(indexName)\"", "url = \(quoted(usernameURL(for: index)))", "explicit = true", ""]
             .joined(separator: newline)
+    }
+
+    /// A TOML basic string. Escaped, so no value can end the string early or start a line of its own.
+    static func quoted(_ text: String) -> String {
+        var out = "\""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case "\n": out += "\\n"
+            case "\r": out += "\\r"
+            case "\t": out += "\\t"
+            case _ where scalar.value < 0x20 || scalar.value == 0x7F:
+                out += String(format: "\\u%04X", scalar.value)
+            default:
+                out.unicodeScalars.append(scalar)
+            }
+        }
+        return out + "\""
+    }
+
+    /// In the quotes `quote` stands for, when a TOML literal string can hold the text as it is.
+    private static func quoted(_ text: String, like quote: String) -> String {
+        let literalSafe = quote == "'" && !text.unicodeScalars.contains { $0 == "'" || $0.value < 0x20 || $0.value == 0x7F }
+        return literalSafe ? "'\(text)'" : quoted(text)
     }
 
     /// Adds what's missing to the file. Returns whether it changed anything.
@@ -78,7 +103,7 @@ public enum UVConfig {
         }
         // A file that lists indexes as `index = [...]` can't also have a `[[index]]` block.
         if let array = found.indexArray {
-            let inline = "{ name = \"\(indexName)\", url = \"\(usernameURL(for: index))\", explicit = true }"
+            let inline = "{ name = \"\(indexName)\", url = \(quoted(usernameURL(for: index))), explicit = true }"
             return apply([appending(inline, to: array, in: text, newline: newline)], to: text)
         }
         let trimmed = String(text.reversed().drop { $0.isWhitespace }.reversed())
@@ -139,7 +164,7 @@ public enum UVConfig {
         var edits: [Edit] = []
         if let span = entry.urlSpan {
             let quote = bytes[span.lowerBound] == UInt8(ascii: "'") ? "'" : "\""
-            edits.append(Edit(range: span, text: quote + usernameURL(for: index) + quote))
+            edits.append(Edit(range: span, text: quoted(usernameURL(for: index), like: quote)))
         }
         switch entry.place {
         case .table(let headerLineEnd, let lastLineEnd, let indent):

@@ -94,6 +94,23 @@ func expectUVAccepts(_ path: URL, sourceLocation: SourceLocation = #_sourceLocat
     }
 }
 
+@Suite struct TOMLStrings {
+    @Test(arguments: [
+        ("https://__token__@gitlab.com/x", #""https://__token__@gitlab.com/x""#),
+        (#"a"b\c"#, #""a\"b\\c""#),
+        ("a\nb\u{1}", #""a\nb\u0001""#),
+    ])
+    func quotes(text: String, quoted: String) {
+        #expect(UVConfig.quoted(text) == quoted)
+    }
+
+    @Test func entryStaysOneValue() throws {
+        let odd = try #require(URL(string: "https://gitlab.example.com/a'b/api/v4/groups/1/-/packages/pypi/simple"))
+        let scan = try TOMLScan(UVConfig.entry(for: odd))
+        #expect(scan.indexes.map(\.url) == ["https://__token__@gitlab.example.com/a'b/api/v4/groups/1/-/packages/pypi/simple"])
+    }
+}
+
 @Suite struct OAuth {
     let signIn = SignIn(app: OAuthApp(server: URL(string: "https://gitlab.com")!, clientID: "app-id"), verifier: "v", state: "s")
 
