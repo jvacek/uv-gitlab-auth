@@ -499,6 +499,13 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
         #expect(BugReport.isBug(error) == isBug)
     }
 
+    @Test func leavesTokensOut() {
+        let oauth = String(repeating: "ab12", count: 16)
+        let message = "rejected glpat-AbC_12-x.yz9 and gloas-0123456789abcdef, OAuth \(oauth), custom ACME-s3cr3t-tok3n, glossary-entry"
+        let body = query(BugReport.url(message: message, app: "1", macOS: "1", uv: nil, secrets: ["ACME-s3cr3t-tok3n"]))["body"]!
+        #expect(body.contains("rejected [token] and [token], OAuth [token], custom [token], glossary-entry"))
+    }
+
     @Test func staysShortEnoughForGitHub() {
         let url = BugReport.url(message: String(repeating: "é", count: 20_000), app: "1", macOS: "1", uv: nil)
         #expect(url.absoluteString.count <= 8000)

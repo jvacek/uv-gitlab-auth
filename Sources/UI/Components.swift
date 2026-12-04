@@ -81,9 +81,12 @@ struct ReportBugButton: View {
             let info = Bundle.main.infoDictionary
             let app = [info?["CFBundleShortVersionString"], info?["CFBundleVersion"]]
                 .compactMap { $0 as? String }.joined(separator: " build ")
+            let uv = UV.find()
+            // The token itself, in case a server gives its tokens a prefix of its own.
+            let token = Settings.indexURL.flatMap { index in try? uv?.readToken(index: index) }
             let url = BugReport.url(message: message, app: app.isEmpty ? "dev" : app,
                                     macOS: ProcessInfo.processInfo.operatingSystemVersionString,
-                                    uv: UV.find()?.version())
+                                    uv: uv?.version(), secrets: token.map { [$0] } ?? [])
             NSWorkspace.shared.open(url)
         }
         .buttonStyle(.link)

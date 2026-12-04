@@ -18,9 +18,10 @@ public enum BugReport {
         }
     }
 
-    public static func url(message: String, app: String, macOS: String, uv: String?,
+    /// `secrets` are taken out of the message word for word, on top of anything shaped like a token.
+    public static func url(message: String, app: String, macOS: String, uv: String?, secrets: [String] = [],
                            home: String = FileManager.default.homeDirectoryForCurrentUser.path) -> URL {
-        var message = message.replacingOccurrences(of: home, with: "~")
+        var message = redacted(message, secrets: secrets).replacingOccurrences(of: home, with: "~")
         let title = message.split(separator: "\n").first.map { String($0.prefix(80)) } ?? "Error"
         while true {
             let body = """
@@ -45,6 +46,15 @@ public enum BugReport {
             if url.count <= maxURL || message.count <= 1 { return URL(string: url)! }
             message = String(message.prefix(message.count * 3 / 4)) + "…"
         }
+    }
+
+    /// Takes out GitLab tokens, by their prefixes, and OAuth tokens, which are 64 hex characters.
+    /// A server can use a prefix of its own, which is what `secrets` covers.
+    static func redacted(_ text: String, secrets: [String] = []) -> String {
+        var text = secrets.filter { $0.count >= 8 }.reduce(text) { $0.replacingOccurrences(of: $1, with: "[token]") }
+        text.replace(/\bgl(?:pat|oas|dt|rt|rtr|cbt|ptt|ft|imt|agent|soat|ffct|wt)-[A-Za-z0-9_.\-]{8,}/, with: "[token]")
+        text.replace(/\b[0-9a-fA-F]{64}\b/, with: "[token]")
+        return text
     }
 
     /// URLQueryItem leaves "+" as is, which GitHub reads as a space.
