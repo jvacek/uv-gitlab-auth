@@ -144,6 +144,10 @@ public struct UV: CredentialStore {
         return result.output
     }
 
+    /// Long enough for a slow registry with uv's retries, short enough that the background run,
+    /// which can't quit while it waits for uv, still ends.
+    static let timeout: TimeInterval = 120
+
     private func run(
         _ args: [String], stdin: String? = nil, in folder: URL? = nil, environment: [String: String] = [:]
     ) throws -> (status: Int32, output: String, errors: String) {
@@ -159,14 +163,43 @@ public struct UV: CredentialStore {
         process.standardError = errors
         process.standardInput = input
         try process.run()
+
+        let timedOut = Flag()
+        let watchdog = DispatchWorkItem {
+            guard process.isRunning else { return }
+            timedOut.set()
+            process.terminate()
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + Self.timeout, execute: watchdog)
+        defer { watchdog.cancel() }
+
         if let stdin { input.fileHandleForWriting.write(Data(stdin.utf8)) }
         try input.fileHandleForWriting.close()
+        // Both pipes at once: uv stops when the one nobody reads fills up.
+        let err = Collected()
+        let reading = DispatchGroup()
+        DispatchQueue.global().async(group: reading) { err.data = errors.fileHandleForReading.readDataToEndOfFile() }
         let out = output.fileHandleForReading.readDataToEndOfFile()
-        let err = errors.fileHandleForReading.readDataToEndOfFile()
+        reading.wait()
         process.waitUntilExit()
+        if timedOut.isSet {
+            throw AppError(message: "uv \(args.first ?? "") didn't finish within \(Int(Self.timeout)) seconds, so it was stopped.", isBug: false)
+        }
         func text(_ data: Data) -> String {
             String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return (process.terminationStatus, text(out), text(err))
+        return (process.terminationStatus, text(out), text(err.data))
+    }
+
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        func set() { lock.withLock { value = true } }
+        var isSet: Bool { lock.withLock { value } }
+    }
+
+    /// Written by the reading thread before `DispatchGroup.wait` returns, read only after.
+    private final class Collected: @unchecked Sendable {
+        var data = Data()
     }
 }

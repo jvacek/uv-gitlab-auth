@@ -9,6 +9,8 @@ public final class BackgroundRun: NSObject, SPUUpdaterDelegate {
     private static var current: BackgroundRun?
     private static let timeout: TimeInterval = 300
     private var updater: SPUUpdater?
+    private var renewing = false
+    private var timedOut = false
 
     public static func start() {
         let app = NSApplication.shared
@@ -16,10 +18,21 @@ public final class BackgroundRun: NSObject, SPUUpdaterDelegate {
         let run = BackgroundRun()
         current = run
         Task {
+            run.renewing = true
             await run.renew()
+            run.renewing = false
+            if run.timedOut {
+                NSApp.terminate(nil)
+                return
+            }
             run.checkForUpdates()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { NSApp.terminate(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
+            // Quitting between the rotation and the keychain write would lose the new token, and
+            // the old one is revoked by then. Renewal ends on its own: every request and every uv
+            // call has a timeout.
+            if run.renewing { run.timedOut = true } else { NSApp.terminate(nil) }
+        }
         app.run()
     }
 
