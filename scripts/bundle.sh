@@ -47,6 +47,11 @@ cat > "$APP/Contents/Info.plist" <<EOF
     <key>SUEnableAutomaticChecks</key><true/>
     <key>SUScheduledCheckInterval</key><integer>604800</integer>
     <key>SUAutomaticallyUpdate</key><true/>
+    <!-- The app is only ad-hoc signed, so the EdDSA signature is all that vouches for an update.
+         Check it before unpacking anything, and sign the feed too. generate_appcast signs the feed
+         by itself once an update asks for it here. -->
+    <key>SUVerifyUpdateBeforeExtraction</key><true/>
+    <key>SURequireSignedFeed</key><true/>
 </dict>
 </plist>
 EOF
