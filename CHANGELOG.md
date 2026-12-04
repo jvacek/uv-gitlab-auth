@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- While saving, renewing or testing, the window says what it's doing next to the spinner, such as "Creating a token…" or "Updating uv.toml…"
+
+### Fixed
+
+- The window no longer freezes while uv edits uv.toml or saves the token, since uv now runs off the main thread
+
 ## 0.6.1
 
 3rd December 2026

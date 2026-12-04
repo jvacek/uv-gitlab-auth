@@ -91,20 +91,28 @@ struct ReportBugButton: View {
     }
 }
 
-/// Buttons pinned under a scrolling form, with the result of the last action above them.
+/// Buttons pinned under a scrolling form, with what the app is doing or the result of the last
+/// action above them.
 struct ActionBar<Content: View>: View {
     let notice: Notice?
+    let step: String?
     let content: Content
     static var noticeHeight: CGFloat { 120 }
 
-    init(notice: Notice?, @ViewBuilder content: () -> Content) {
+    init(notice: Notice?, step: String?, @ViewBuilder content: () -> Content) {
         self.notice = notice
+        self.step = step
         self.content = content()
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let notice {
+            if let step {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(step).foregroundStyle(.secondary)
+                }
+            } else if let notice {
                 let label = Label(notice.text, systemImage: notice.isError ? "exclamationmark.triangle.fill" : "info.circle")
                     .foregroundStyle(notice.isError ? Color.red : Color.secondary)
                     .textSelection(.enabled)

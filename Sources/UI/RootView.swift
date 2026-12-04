@@ -165,14 +165,13 @@ public struct RootView: View {
         }
         .formStyle(.grouped)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            ActionBar(notice: model.notice) {
+            ActionBar(notice: model.notice, step: model.step) {
                 if model.index != nil {
                     Button("Test uv") { Task { await model.testUV() } }
                     Button("Renew now") { Task { await model.renewNow() } }
                         .disabled(!model.token.isOK)
                 }
                 Spacer()
-                if model.busy { ProgressView().controlSize(.small) }
                 Button(saveTitle) { Task { await save() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!hasChanges || selected == nil || lookup != .idle)
@@ -356,7 +355,8 @@ public struct RootView: View {
         let firstSetup = model.index == nil
         do {
             if let conflict {
-                try UVConfig.fix(path: conflict.path, index: registry.indexURL, validate: try UV.locate().checkConfig)
+                let uv = try UV.locate()
+                try await model.updateConfig { try UVConfig.fix(path: conflict.path, index: registry.indexURL, validate: uv.checkConfig) }
                 self.conflict = nil
             }
             if hosted, let signedIn {
@@ -450,6 +450,11 @@ private let previewRegistries = [
 #Preview("Error") {
     RootView(model: Model(index: previewIndex, token: .ok(expiresAt: previewExpiry),
                           notice: Notice(text: "uv auth login failed: error: Failed to parse: ~/.config/uv/uv.toml", isError: true, isBug: true)),
+             registries: previewRegistries)
+}
+
+#Preview("Saving") {
+    RootView(model: Model(index: previewIndex, token: .ok(expiresAt: previewExpiry), step: "Saving the token to the keychain…"),
              registries: previewRegistries)
 }
 

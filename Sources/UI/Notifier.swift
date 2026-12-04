@@ -10,6 +10,11 @@ public enum Notifier {
         }
     }
 
+    /// Whether `requestPermission` will show macOS's prompt rather than answer straight away.
+    static func willAsk() async -> Bool {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .notDetermined
+    }
+
     public static func post(_ body: String) async {
         let content = UNMutableNotificationContent()
         content.title = "uv GitLab Auth"

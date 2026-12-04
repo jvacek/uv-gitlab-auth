@@ -52,8 +52,11 @@ final class Model: ObservableObject {
     @Published private(set) var savedToken: String?
     @Published private(set) var agent = Agent.State.off
     @Published private(set) var lastCheck = Settings.lastCheck
-    @Published private(set) var busy = false
+    /// What the app is doing right now, shown next to the spinner. Nil when idle.
+    @Published private(set) var step: String?
     @Published var notice: Notice?
+
+    var busy: Bool { step != nil }
     /// Whether this copy of the app may install the renewal job, which only one in an Applications
     /// folder may. See `Agent.mayInstall`.
     let mayInstallAgent: Bool
@@ -67,8 +70,9 @@ final class Model: ObservableObject {
 
     /// A model with fixed state, for previews.
     init(index: URL?, token: TokenState, agent: Agent.State = .running, lastCheck: Date? = Date(),
-         mayInstallAgent: Bool = true, notice: Notice? = nil) {
+         mayInstallAgent: Bool = true, notice: Notice? = nil, step: String? = nil) {
         self.index = index
+        self.step = step
         self.mayInstallAgent = mayInstallAgent
         self.token = token
         self.agent = agent
@@ -142,7 +146,7 @@ final class Model: ObservableObject {
         }
         do {
             let gitlab = try GitLab(indexURL: url)
-            let secret = try uv.readToken(index: url)
+            let secret = try await Task.detached { try uv.readToken(index: url) }.value
             savedToken = secret
             let info = try await gitlab.tokenInfo(secret)
             token = .ok(expiresAt: info.expiresAt)
@@ -182,8 +186,8 @@ final class Model: ObservableObject {
     /// Stores the token for the registry, adds what uv needs to uv.toml and turns on renewal.
     /// Throws `UVConfigConflict` when uv.toml already lists the registry in a way that needs changing.
     func save(token: String, index url: URL, registryName: String) async throws {
-        busy = true
-        defer { busy = false }
+        step = "Checking the token…"
+        defer { step = nil }
         let info = try await GitLab(indexURL: url).tokenInfo(token)
         if let missing = Self.missingScopes(info) { throw AppError(message: missing, isBug: false) }
         try await store(index: url, registryName: registryName) { token }
@@ -192,8 +196,8 @@ final class Model: ObservableObject {
     /// Like `save(token:)`, with a token created with the OAuth token from signing in. The OAuth
     /// token is revoked once the new token is saved; until then Update and save can still use it.
     func save(signedIn oauth: String, app: OAuthApp, index url: URL, registryName: String) async throws {
-        busy = true
-        defer { busy = false }
+        step = "Checking the token…"
+        defer { step = nil }
         let gitlab = try GitLab(indexURL: url)
         // The token this one replaces, so it doesn't stay valid until it expires. Only one for the
         // same server; a token that no longer works has nothing left to revoke.
@@ -202,11 +206,13 @@ final class Model: ObservableObject {
             replaced = try? await gitlab.tokenInfo(old).id
         }
         try await store(index: url, registryName: registryName) {
-            try await gitlab.createToken(
+            step = "Creating a token…"
+            return try await gitlab.createToken(
                 oauth, description: Self.tokenDescription,
                 expiresAt: Day.adding(Renewer.newLifetimeDays, to: Day.today())
             ).token
         }
+        step = "Revoking the old token…"
         do {
             if let replaced { try await gitlab.revokeToken(id: replaced, with: oauth) }
         } catch {
@@ -224,8 +230,11 @@ final class Model: ObservableObject {
     /// `token` runs once uv.toml is in order, so a uv.toml that needs a look first doesn't cost a new token.
     private func store(index url: URL, registryName: String, token: () async throws -> String) async throws {
         let uv = try UV.locate()
-        try UVConfig.configure(path: UVConfig.defaultPath, index: url, validate: uv.checkConfig)
-        try uv.storeToken(try await token(), index: url)
+        try await updateConfig { try UVConfig.configure(path: UVConfig.defaultPath, index: url, validate: uv.checkConfig) }
+        let secret = try await token()
+        step = "Saving the token to the keychain…"
+        // uv runs off the main thread, so the window keeps drawing while it works.
+        try await Task.detached { try uv.storeToken(secret, index: url) }.value
         Settings.indexURL = url
         Settings.registryName = registryName
         index = url
@@ -234,13 +243,24 @@ final class Model: ObservableObject {
         // won't load shows in the header with its fix, so neither fails the save.
         // A copy outside Applications may not install it, and the header says so.
         if mayInstallAgent, Agent.State.current != .disabled {
+            step = "Turning on renewal…"
             do { try await Agent.install() } catch { notice = .error(error) }
         }
         agent = Agent.State.current
+        if await Notifier.willAsk() { step = "Waiting for notification permission…" }
         if await Notifier.requestPermission() {
             await Notifier.post("This is where you'll hear about it if your GitLab token can't be renewed.")
         }
+        step = "Checking the setup…"
         await refresh()
+    }
+
+    /// Edits uv.toml where `edit` says, with uv checking the result off the main thread.
+    func updateConfig(_ edit: @escaping @Sendable () throws -> Void) async throws {
+        let previous = step
+        step = "Updating uv.toml…"
+        defer { step = previous }
+        try await Task.detached(operation: edit).value
     }
 
     func saveRescued() async {
@@ -256,8 +276,8 @@ final class Model: ObservableObject {
 
     /// Installs the job again. It runs when loaded, so a working job records a check within seconds.
     func restartRenewal() async {
-        busy = true
-        defer { busy = false }
+        step = "Restarting renewal…"
+        defer { step = nil }
         let before = Settings.lastCheck
         do {
             try await Agent.install()
@@ -272,6 +292,7 @@ final class Model: ObservableObject {
     /// The background job records a check within seconds of starting. Waits for that, then shows
     /// what happened.
     private func waitForCheck(since before: Date?) async {
+        step = "Waiting for renewal to run…"
         for _ in 0..<15 where Settings.lastCheck == before {
             try? await Task.sleep(for: .seconds(1))
         }
@@ -281,8 +302,8 @@ final class Model: ObservableObject {
 
     func renewNow() async {
         guard let url = index else { return }
-        busy = true
-        defer { busy = false }
+        step = "Renewing…"
+        defer { step = nil }
         do {
             if case .renewed(let expiresAt) = try await Renewer(index: url).run(today: Day.today(), force: true) {
                 log.info("Renewed the token by hand, it now expires \(Day.format(expiresAt), privacy: .public)")
@@ -296,9 +317,9 @@ final class Model: ObservableObject {
 
     func testUV() async {
         guard let url = index else { return }
-        busy = true
-        defer { busy = false }
-        notice = Notice(text: "Testing…")
+        step = "Testing uv…"
+        defer { step = nil }
+        notice = nil
         do {
             let uv = try UV.locate()
             try await Task.detached { try uv.checkIndex(url) }.value
