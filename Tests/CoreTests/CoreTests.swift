@@ -92,6 +92,16 @@ func expectUVAccepts(_ path: URL, sourceLocation: SourceLocation = #_sourceLocat
     @Test func trustsAFineGrainedTokenGitLabDoesntDescribe() {
         #expect(TokenInfo(scopes: ["granular"], permissions: nil, expiresAt: nil).missingScopes.isEmpty)
     }
+
+    @Test(arguments: [
+        (["read_api", "self_rotate"], [String]()),
+        (["api"], ["api"]),
+        (["write_repository", "read_api", "self_rotate", "sudo"], ["sudo", "write_repository"]),
+        (["granular"], []),
+    ])
+    func extraScopes(scopes: [String], extra: [String]) {
+        #expect(TokenInfo(scopes: Set(scopes), expiresAt: nil).extraScopes == extra)
+    }
 }
 
 @Suite struct TOMLStrings {

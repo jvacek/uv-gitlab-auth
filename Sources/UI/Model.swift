@@ -352,4 +352,10 @@ final class Model: ObservableObject {
         guard !info.missingScopes.isEmpty else { return nil }
         return "This token is missing \(info.missingScopes.joined(separator: ", ")). Create a new one."
     }
+
+    static func extraScopes(_ info: TokenInfo) -> String? {
+        guard !info.extraScopes.isEmpty else { return nil }
+        return "This token also has \(info.extraScopes.joined(separator: ", ")), which uv doesn't need, "
+            + "and renewal keeps it valid for good. A new token with only read_api and self_rotate is safer."
+    }
 }

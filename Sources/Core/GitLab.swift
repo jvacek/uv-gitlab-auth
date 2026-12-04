@@ -31,6 +31,13 @@ public struct TokenInfo: Sendable, Equatable {
         if scopes.isDisjoint(with: ["self_rotate", "api"]) { missing.append("self_rotate") }
         return missing
     }
+
+    /// Scopes of a legacy token beyond what uv and renewal need. Renewal keeps such a token alive
+    /// for good, so everything it can do stays open to whoever gets hold of it.
+    public var extraScopes: [String] {
+        if scopes.contains("granular") { return [] }
+        return scopes.subtracting(["read_api", "self_rotate"]).sorted()
+    }
 }
 
 /// A group's PyPI registry, which also serves the packages of its subgroups.

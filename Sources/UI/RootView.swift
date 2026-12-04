@@ -25,6 +25,8 @@ public struct RootView: View {
     /// The account signed in to just now, whose OAuth token creates the token on Save.
     @State private var signedIn: SignedIn?
     @State private var lookup = Lookup.idle
+    /// The token in use can do more than uv needs.
+    @State private var scopeWarning: String?
     @State private var registries: [Registry] = []
     @State private var selected: Registry?
     @State private var conflict: UVConfigConflict?
@@ -117,6 +119,11 @@ public struct RootView: View {
                                 .popover(isPresented: $showScopes, arrowEdge: .bottom) { scopesHelp }
                         }
                     }
+                }
+                if let scopeWarning {
+                    Label(scopeWarning, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if case .failed(let reason, let isBug) = lookup {
                     VStack(alignment: .leading, spacing: 4) {
@@ -391,6 +398,7 @@ public struct RootView: View {
         checked = lookupKey
         conflict = nil
         lookup = .idle
+        scopeWarning = nil
         guard let tokenInUse, tokenInUse.count >= 20, let gitlab else {
             registries = []
             selected = nil
@@ -402,9 +410,13 @@ public struct RootView: View {
         lookup = .searching
         do {
             // An OAuth token isn't an access token, and Save creates one with the right permissions.
-            if tokenInUse != signedIn?.token, let missing = Model.missingScopes(try await gitlab.tokenInfo(tokenInUse)) {
-                lookup = .failed(missing, isBug: false)
-                return
+            if tokenInUse != signedIn?.token {
+                let info = try await gitlab.tokenInfo(tokenInUse)
+                if let missing = Model.missingScopes(info) {
+                    lookup = .failed(missing, isBug: false)
+                    return
+                }
+                scopeWarning = Model.extraScopes(info)
             }
             let found = try await gitlab.registries(tokenInUse)
             guard !Task.isCancelled else { return }
