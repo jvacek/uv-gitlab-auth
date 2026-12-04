@@ -20,6 +20,10 @@ public struct RootView: View {
     /// gitlab.com, where the user signs in, or a self-hosted server, where they paste a token.
     @State private var hosted: Bool
     @State private var server: String
+    /// The server as it was when the user last pressed Return or left the field. Lookups go there,
+    /// so a token never goes to an address that's only half typed.
+    @State private var committedServer: String
+    @FocusState private var serverFocused: Bool
     /// A newly pasted token. Empty means keep the one in the keychain.
     @State private var token = ""
     /// The account signed in to just now, whose OAuth token creates the token on Save.
@@ -40,6 +44,7 @@ public struct RootView: View {
         let saved = Settings.indexURL.flatMap { try? GitLab(indexURL: $0).server }
         _hosted = State(initialValue: saved == nil || saved == Self.gitLabCom)
         _server = State(initialValue: saved ?? "")
+        _committedServer = State(initialValue: saved ?? "")
         live = true
     }
 
@@ -48,6 +53,7 @@ public struct RootView: View {
         _model = StateObject(wrappedValue: model)
         _hosted = State(initialValue: hosted)
         _server = State(initialValue: hosted ? "" : "https://gitlab.example.com")
+        _committedServer = State(initialValue: hosted ? "" : "https://gitlab.example.com")
         _signedIn = State(initialValue: signedIn.map { SignedIn(token: "", username: $0) })
         _registries = State(initialValue: registries)
         _selected = State(initialValue: registries.first { $0.indexURL == model.index } ?? registries.first)
@@ -71,8 +77,18 @@ public struct RootView: View {
         return model.savedToken
     }
 
-    private var gitlab: GitLab? {
-        let text = hosted ? Self.gitLabCom : server.trimmingCharacters(in: .whitespaces)
+    /// The server tokens are sent to: gitlab.com, or the self-hosted one the user confirmed.
+    private var gitlab: GitLab? { Self.gitlab(at: hosted ? Self.gitLabCom : committedServer) }
+
+    /// The server as typed so far. Only for what sends no token: Create… and checking the address.
+    private var typedGitLab: GitLab? { Self.gitlab(at: hosted ? Self.gitLabCom : typedServer) }
+
+    private var typedServer: String { server.trimmingCharacters(in: .whitespaces) }
+
+    /// The server field has an address that Return hasn't confirmed yet.
+    private var serverPending: Bool { !hosted && typedServer != committedServer }
+
+    private static func gitlab(at text: String) -> GitLab? {
         let url = URL(string: text.contains("://") ? text : "https://\(text)")
         guard let url, url.host() != nil else { return nil }
         return try? GitLab(server: url)
@@ -106,13 +122,18 @@ public struct RootView: View {
                     }
                 } else {
                     TextField("Server", text: $server, prompt: Text("https://gitlab.example.com"))
+                        .focused($serverFocused)
+                        .onSubmit { committedServer = typedServer }
+                        .onChange(of: serverFocused) { focused in
+                            if !focused { committedServer = typedServer }
+                        }
                     LabeledContent("Token") {
                         HStack {
                             SecureField("Token", text: $token, prompt: Text(tokenInUse == nil ? "glpat-…" : "Saved"))
                                 .labelsHidden()
                                 .frame(minWidth: 200)
                             Button("Create…") { createToken() }
-                                .disabled(gitlab == nil)
+                                .disabled(typedGitLab == nil)
                             Button { showScopes.toggle() } label: { Image(systemName: "info.circle") }
                                 .buttonStyle(.borderless)
                                 .help("What the token needs")
@@ -147,10 +168,12 @@ public struct RootView: View {
                     LabeledContent("Last check") { lastCheck }
                 }
             } footer: {
-                if gitlab == nil {
-                    if !server.trimmingCharacters(in: .whitespaces).isEmpty {
+                if typedGitLab == nil {
+                    if !typedServer.isEmpty {
                         Footnote("Enter an https address.", color: .red)
                     }
+                } else if serverPending {
+                    Footnote("Press Return to check this server. Your token isn't sent anywhere until you do.")
                 } else if model.index == nil {
                     // Setting up isn't the same as a project using the registry, which people expect.
                     Footnote((hosted ? "" : "Any token expiry works. ")
@@ -187,7 +210,7 @@ public struct RootView: View {
                 Spacer()
                 Button(saveTitle) { Task { await save() } }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!hasChanges || selected == nil || lookup != .idle)
+                    .disabled(!hasChanges || selected == nil || lookup != .idle || serverPending)
             }
             .disabled(model.busy)
         }
@@ -345,7 +368,7 @@ public struct RootView: View {
     }
 
     private func createToken() {
-        guard let gitlab else { return }
+        guard let gitlab = typedGitLab else { return }
         NSWorkspace.shared.open(gitlab.newTokenURL(description: Model.tokenDescription))
     }
 

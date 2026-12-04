@@ -10,6 +10,7 @@
 - A token with more scopes than uv needs gets a warning
 - Bug reports leave out anything that looks like a token
 - Updates are checked before they're unpacked, and the update feed is signed
+- A self-hosted server is checked once you press Return or leave the field, so a token never goes to a half-typed address
 - A token written in plain text in uv.toml's entry for the registry is taken out, after showing the change
 - Release builds no longer look for libraries in the build machine's toolchain folders
 
