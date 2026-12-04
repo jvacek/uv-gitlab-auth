@@ -498,6 +498,13 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
 }
 
 @Suite struct IndexCheck {
+    @Test func pinsThePackageToTheRegistry() throws {
+        let project = UV.checkProject(index)
+        #expect(project.contains("url = \"\(index.absoluteString)\"\nexplicit = true"))
+        #expect(project.contains("uv-gitlab-auth-check = { index = \"uv-gitlab-auth-test\" }"))
+        _ = try TOMLScan(project)
+    }
+
     @Test func passesWhenThePackageIsMissing() throws {
         try UV.checkResult(status: 1, errors: "cause: Because uv-gitlab-auth-check was not found in the package registry and you require it")
     }

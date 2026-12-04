@@ -50,16 +50,38 @@ public struct UV: CredentialStore {
     /// Asks uv for a package from the registry the way a project would: the bare index URL, the
     /// user's uv.toml, and the keychain. A 401 or 403 means uv didn't find or send the token.
     public func checkIndex(_ index: URL) throws {
-        // An empty folder, so no project's settings get in the way.
+        // A folder of its own, so no other project's settings get in the way.
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
+        try Self.checkProject(index).write(to: folder.appending(path: "pyproject.toml"), atomically: true, encoding: .utf8)
+        // --no-build: whatever the registry answers with, nothing of it runs.
         let result = try run(
-            ["pip", "compile", "-", "--index-url", index.withoutUserInfo.absoluteString,
-             "--no-deps", "--no-cache", "--python-version", "3.12", "--quiet"],
-            stdin: Self.checkPackage, in: folder
+            ["pip", "compile", "pyproject.toml", "--no-build", "--no-deps", "--no-cache", "--python-version", "3.12", "--quiet"],
+            in: folder
         )
         try Self.checkResult(status: result.status, errors: result.errors)
+    }
+
+    /// A project that pins the check package to the registry, the way a real project pins its own
+    /// packages. uv then asks this registry alone, never another index in the user's uv.toml.
+    static func checkProject(_ index: URL) -> String {
+        """
+        [project]
+        name = "uv-gitlab-auth-test"
+        version = "0"
+        requires-python = ">=3.12"
+        dependencies = ["\(checkPackage)"]
+
+        [[tool.uv.index]]
+        name = "uv-gitlab-auth-test"
+        url = \(UVConfig.quoted(index.withoutUserInfo.absoluteString))
+        explicit = true
+
+        [tool.uv.sources]
+        \(checkPackage) = { index = "uv-gitlab-auth-test" }
+
+        """
     }
 
     static func checkResult(status: Int32, errors: String) throws {
