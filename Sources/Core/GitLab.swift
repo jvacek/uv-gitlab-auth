@@ -48,6 +48,14 @@ public struct Registry: Hashable, Sendable {
 public struct NewToken: Sendable {
     public let token: String
     public let expiresAt: Date
+    /// What `revokeToken(id:with:)` takes.
+    public let id: Int?
+
+    public init(token: String, expiresAt: Date, id: Int? = nil) {
+        self.token = token
+        self.expiresAt = expiresAt
+        self.id = id
+    }
 }
 
 public enum GitLabError: Error, LocalizedError {
@@ -169,7 +177,8 @@ public struct GitLab: TokenAPI {
         guard let new = body["token"] as? String else {
             throw GitLabError.http(status: 200, body: "unexpected response when creating the token")
         }
-        return NewToken(token: new, expiresAt: (body["expires_at"] as? String).flatMap(Day.parse) ?? expiresAt)
+        return NewToken(token: new, expiresAt: (body["expires_at"] as? String).flatMap(Day.parse) ?? expiresAt,
+                        id: body["id"] as? Int)
     }
 
     /// Swaps the token for a new one. GitLab revokes the old token immediately.

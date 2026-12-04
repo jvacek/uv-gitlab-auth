@@ -194,7 +194,7 @@ final class Model: ObservableObject {
     }
 
     /// Like `save(token:)`, with a token created with the OAuth token from signing in. The OAuth
-    /// token is revoked once the new token is saved; until then Update and save can still use it.
+    /// token is revoked when this ends, unless uv.toml needs a look first: Update uv.toml uses it again.
     func save(signedIn oauth: String, app: OAuthApp, index url: URL, registryName: String) async throws {
         step = "Checking the token…"
         defer { step = nil }
@@ -205,12 +205,26 @@ final class Model: ObservableObject {
         if let index, let old = savedToken, (try? GitLab(indexURL: index))?.api == gitlab.api {
             replaced = try? await gitlab.tokenInfo(old).id
         }
-        try await store(index: url, registryName: registryName) {
-            step = "Creating a token…"
-            return try await gitlab.createToken(
-                oauth, description: Self.tokenDescription,
-                expiresAt: Day.adding(Renewer.newLifetimeDays, to: Day.today())
-            ).token
+        var created: NewToken?
+        do {
+            try await store(index: url, registryName: registryName) {
+                step = "Creating a token…"
+                let new = try await gitlab.createToken(
+                    oauth, description: Self.tokenDescription,
+                    expiresAt: Day.adding(Renewer.newLifetimeDays, to: Day.today())
+                )
+                created = new
+                return new.token
+            }
+        } catch let conflict as UVConfigConflict {
+            throw conflict
+        } catch {
+            // A token uv never got would stay valid, unused, for months.
+            if let id = created?.id {
+                do { try await gitlab.revokeToken(id: id, with: oauth) } catch { log.error("Couldn't revoke the unsaved token: \(error.localizedDescription, privacy: .public)") }
+            }
+            await Self.revoke(oauth, app)
+            throw error
         }
         step = "Revoking the old token…"
         do {
@@ -218,6 +232,11 @@ final class Model: ObservableObject {
         } catch {
             log.error("Couldn't revoke the replaced token: \(error.localizedDescription, privacy: .public)")
         }
+        await Self.revoke(oauth, app)
+    }
+
+    /// Ends the sign-in's access now instead of after its two hours.
+    static func revoke(_ oauth: String, _ app: OAuthApp) async {
         do { try await app.revoke(oauth) } catch { log.error("Couldn't revoke the OAuth token: \(error.localizedDescription, privacy: .public)") }
     }
 

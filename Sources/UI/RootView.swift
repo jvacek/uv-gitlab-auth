@@ -342,6 +342,8 @@ public struct RootView: View {
         Task {
             do {
                 guard let token = try await BrowserSignIn.run(SignIn(app: .gitLabCom)) else { return }
+                // A sign-in this one replaces won't be used anymore.
+                if let old = signedIn?.token, !old.isEmpty { Task { await Model.revoke(old, .gitLabCom) } }
                 signedIn = SignedIn(token: token, username: try await gitlab.username(token))
             } catch {
                 model.notice = .error(error)
@@ -360,7 +362,14 @@ public struct RootView: View {
                 self.conflict = nil
             }
             if hosted, let signedIn {
-                try await model.save(signedIn: signedIn.token, app: .gitLabCom, index: registry.indexURL, registryName: registry.group)
+                do {
+                    try await model.save(signedIn: signedIn.token, app: .gitLabCom, index: registry.indexURL, registryName: registry.group)
+                } catch let found as UVConfigConflict {
+                    throw found
+                } catch {
+                    self.signedIn = nil  // revoked, so signing in again is the way on
+                    throw error
+                }
                 self.signedIn = nil
             } else {
                 try await model.save(token: tokenInUse, index: registry.indexURL, registryName: registry.group)
