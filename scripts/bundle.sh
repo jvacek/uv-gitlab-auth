@@ -15,6 +15,15 @@ APP="build/uv GitLab Auth.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Library/LaunchAgents" "$APP/Contents/Resources"
 cp "$PRODUCTS/UVGitLabAuth" "$APP/Contents/MacOS/$EXECUTABLE"
+# SwiftPM leaves the build machine's toolchain folders in the library search path, ahead of
+# Frameworks. On a user's Mac those are folders anyone could fill, so only the two the app needs stay.
+otool -l "$APP/Contents/MacOS/$EXECUTABLE" | sed -n 's/^ *path \(.*\) (offset [0-9]*)$/\1/p' | sort -u |
+  while IFS= read -r rpath; do
+    case "$rpath" in
+      /usr/lib/swift | @executable_path/../Frameworks) ;;
+      *) install_name_tool -delete_rpath "$rpath" "$APP/Contents/MacOS/$EXECUTABLE" ;;
+    esac
+  done
 cp -R "$PRODUCTS/Sparkle.framework" "$APP/Contents/Frameworks/"
 
 # Liquid Glass icon (Assets.car) for macOS 26 and later, AppIcon.icns for earlier versions.

@@ -10,6 +10,7 @@
 - A token with more scopes than uv needs gets a warning
 - Bug reports leave out anything that looks like a token
 - Updates are checked before they're unpacked, and the update feed is signed
+- Release builds no longer look for libraries in the build machine's toolchain folders
 
 ### Fixed
 
