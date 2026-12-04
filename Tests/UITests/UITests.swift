@@ -91,6 +91,30 @@ func daysAgo(_ days: Int) -> Date { Date().addingTimeInterval(-Double(days) * 86
     }
 }
 
+@Suite struct RenewalJob {
+    /// Runs the job's script the way launchd does, and says whether the job file is still there.
+    func run(executable: String) throws -> Bool {
+        let plist = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).plist")
+        try Data().write(to: plist)
+        defer { try? FileManager.default.removeItem(at: plist) }
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = ["-c", Agent.script, executable, plist.path, "io.github.jvacek.uv-gitlab-auth.test-\(UUID().uuidString)"]
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        return FileManager.default.fileExists(atPath: plist.path)
+    }
+
+    @Test func runsTheApp() throws {
+        #expect(try run(executable: "/usr/bin/true"))
+    }
+
+    @Test func removesItselfOnceTheAppIsGone() throws {
+        #expect(try !run(executable: "/Applications/Deleted Since.app/Contents/MacOS/uv-gitlab-auth"))
+    }
+}
+
 @Suite struct LegacyLastRun {
     @Test func readsTheDateItWrote() throws {
         let written = Date(timeIntervalSince1970: 1_796_000_000)

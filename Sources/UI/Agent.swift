@@ -18,11 +18,15 @@ enum Agent {
     /// The SMAppService agent that versions before 0.4 registered.
     private static var oldService: SMAppService { .agent(plistName: "io.github.jvacek.uv-gitlab-auth.renew.plist") }
 
+    /// Runs the app, or once the app is gone, removes the job, so deleting the app leaves nothing
+    /// behind, however it was deleted. Gets the executable, the job file and the label as $0 to $2.
+    static let script = #"[ -x "$0" ] && exec "$0" --renew; /bin/rm -f "$1"; /bin/launchctl bootout "gui/$(/usr/bin/id -u)/$2""#
+
     /// The job as this copy of the app wants it: its own executable, at login and every day at 10:00.
     private static var job: NSDictionary {
         [
             "Label": label,
-            "ProgramArguments": [Bundle.main.executablePath ?? "", "--renew"],
+            "ProgramArguments": ["/bin/sh", "-c", script, Bundle.main.executablePath ?? "", plist.path, label],
             "AssociatedBundleIdentifiers": [Bundle.main.bundleIdentifier ?? ""],
             "StartCalendarInterval": ["Hour": 10, "Minute": 0],
             "RunAtLoad": true,
