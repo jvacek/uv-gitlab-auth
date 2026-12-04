@@ -9,6 +9,33 @@ public struct RenewalInProgress: Error, LocalizedError {
     public var errorDescription: String? { "Another renewal is running. Try again in a minute." }
 }
 
+/// Held by whoever replaces the token in the keychain: a renewal for its whole run, and setup
+/// while it saves a new token. Rotating a token another run already rotated makes GitLab revoke
+/// every token in its family, and a renewal that overlaps a setup would save over the new token.
+public struct RenewalLock: Sendable {
+    private let descriptor: Int32
+
+    static func file(beside rescueFile: URL) -> URL {
+        rescueFile.deletingLastPathComponent().appending(path: "renew.lock")
+    }
+
+    /// Throws `RenewalInProgress` when someone else holds it.
+    public init(beside rescueFile: URL) throws {
+        let file = Self.file(beside: rescueFile)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        descriptor = open(file.path, O_CREAT | O_RDWR, 0o600)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            close(descriptor)
+            throw RenewalInProgress()
+        }
+    }
+
+    public func release() {
+        close(descriptor)
+    }
+}
+
 public struct Renewer: Sendable {
     public static let renewWhenDaysLeft = 60
     public static let newLifetimeDays = 180
@@ -35,16 +62,11 @@ public struct Renewer: Sendable {
         return today >= renewsFrom(expiresAt)
     }
 
-    /// Held for the whole run. Rotating a token another run already rotated makes GitLab revoke
-    /// every token in its family, so two runs must never overlap.
-    var lockFile: URL { rescueFile.deletingLastPathComponent().appending(path: "renew.lock") }
+    var lockFile: URL { RenewalLock.file(beside: rescueFile) }
 
     public func run(today: Date, force: Bool = false) async throws -> RenewalOutcome {
-        try FileManager.default.createDirectory(at: lockFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let lock = open(lockFile.path, O_CREAT | O_RDWR, 0o600)
-        guard lock >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        defer { close(lock) }
-        guard flock(lock, LOCK_EX | LOCK_NB) == 0 else { throw RenewalInProgress() }
+        let lock = try RenewalLock(beside: rescueFile)
+        defer { lock.release() }
 
         let token = try store.readToken(index: index)
         let info = try await api.tokenInfo(token)

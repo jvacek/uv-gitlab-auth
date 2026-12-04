@@ -250,10 +250,15 @@ final class Model: ObservableObject {
     private func store(index url: URL, registryName: String, token: () async throws -> String) async throws {
         let uv = try UV.locate()
         try await updateConfig { try UVConfig.configure(path: UVConfig.defaultPath, index: url, validate: uv.checkConfig) }
-        let secret = try await token()
-        step = "Saving the token to the keychain…"
-        // uv runs off the main thread, so the window keeps drawing while it works.
-        try await Task.detached { try uv.storeToken(secret, index: url) }.value
+        do {
+            // Released before the renewal job is loaded below, which starts a run of its own.
+            let lock = try await Self.renewalLock()
+            defer { lock.release() }
+            let secret = try await token()
+            step = "Saving the token to the keychain…"
+            // uv runs off the main thread, so the window keeps drawing while it works.
+            try await Task.detached { try uv.storeToken(secret, index: url) }.value
+        }
         Settings.indexURL = url
         Settings.registryName = registryName
         index = url
@@ -272,6 +277,15 @@ final class Model: ObservableObject {
         }
         step = "Checking the setup…"
         await refresh()
+    }
+
+    /// A background run holds the lock for a few seconds, so wait for it instead of failing the setup.
+    private static func renewalLock() async throws -> RenewalLock {
+        for _ in 0..<20 {
+            if let lock = try? RenewalLock(beside: Settings.rescueFile) { return lock }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        return try RenewalLock(beside: Settings.rescueFile)
     }
 
     /// Edits uv.toml where `edit` says, with uv checking the result off the main thread.

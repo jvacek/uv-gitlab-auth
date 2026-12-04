@@ -16,6 +16,7 @@
 - The window no longer freezes while uv edits uv.toml or saves the token, since uv now runs off the main thread
 - When saving fails after signing in, the token GitLab just created and the sign-in are revoked instead of staying valid
 - The daily renewal no longer quits between renewing the token and saving it, and a uv that hangs is stopped after two minutes
+- Setting up while the daily renewal runs no longer lets the renewal save over the new token
 
 ## 0.6.1
 

@@ -13,7 +13,7 @@ public enum BugReport {
         switch error {
         case let error as AppError: error.isBug
         case GitLabError.http(let status, _): status < 500
-        case is GitLabError, is URLError: false
+        case is GitLabError, is URLError, is RenewalInProgress: false
         default: true
         }
     }
