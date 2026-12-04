@@ -59,26 +59,17 @@ it to one valid for 180 days. If that fails, you get a notification.
 
 ## Security
 
-- The token lives only in the macOS keychain. The app runs uv with its keychain store forced on,
-  so uv never falls back to its plaintext credentials file.
-- The token reaches uv over stdin, never as a command-line argument other processes could see.
-- uv.toml, the app's preferences and its logs never hold the token. uv.toml only gets the
-  `__token__` username.
-- Only https servers are accepted. Requests keep no cookies or cache, follow no redirects, and the
-  saved token is only ever sent to the server it belongs to.
-- GitLab.com sign-in uses OAuth with PKCE and a state check, with no client secret in the app. The
-  sign-in token is revoked once setup ends, and so is a token it replaces. If setup fails after
-  GitLab created the new token, that one is revoked too.
-- The token the app creates can only read packages, list your groups, and read and rotate itself.
-  It can't create or revoke other tokens. A pasted token that can do more gets a warning.
-- Renewals hold a lock, so two runs never rotate the same token, which would make GitLab revoke it.
-  A run never quits between renewing the token and saving it.
-- If the keychain refuses a renewed token, it waits in a file only your user can read until you
-  save it.
-- **Test uv** asks only your registry and never builds a package, so nothing it downloads runs.
-- Bug reports open in your browser for you to read first, with tokens and your home folder taken out.
-- App updates and the update feed are signed with EdDSA, and checked before anything is unpacked.
-- Deleting the app also removes its renewal job. The token stays in the keychain, so uv keeps working.
+- **Storage:** the token lives only in the macOS keychain. It never lands in uv.toml, preferences,
+  logs, the clipboard or a command line.
+- **Scope:** created tokens can only read packages, list your groups and rotate themselves, and live
+  180 days at most. Pasted tokens with more access get a warning.
+- **Sign-in:** OAuth with PKCE in a macOS browser sheet, so the app never sees your password.
+  Temporary and replaced tokens are revoked.
+- **Network:** https only and no analytics. The app talks only to your GitLab server, and to
+  GitHub for updates.
+- **Updates and releases:** signed with EdDSA, built by pinned GitHub Actions and approved by hand.
+
+Found a hole? See [SECURITY.md](SECURITY.md) for how to report it privately.
 
 ## Development
 
