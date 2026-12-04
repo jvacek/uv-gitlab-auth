@@ -376,6 +376,22 @@ final class FakeStore: CredentialStore, @unchecked Sendable {
         try expectUVAccepts(path)
     }
 
+    @Test func takesOutATokenWrittenInPlainText() throws {
+        let withToken = index.absoluteString.replacingOccurrences(of: "://", with: "://__token__:glpat-abcdefgh12345678@")
+        let path = try temporaryFile("preview = true\n[[index]]\nname = \"gitlab\"\nurl = \"\(withToken)\"\nexplicit = true\n")
+        let conflict = try #require(throws: UVConfigConflict.self) { try UVConfig.configure(path: path, index: index) }
+        #expect(conflict.removesToken)
+        try UVConfig.fix(path: path, index: index)
+        #expect(try !String(contentsOf: path, encoding: .utf8).contains("glpat-"))
+        #expect(try !UVConfig.configure(path: path, index: index))
+    }
+
+    @Test func aConflictWithoutATokenDoesNotSayItRemovesOne() throws {
+        let path = try temporaryFile("preview = true\n[[index]]\nname = \"gitlab\"\nurl = \"\(index.absoluteString)\"\n")
+        let conflict = try #require(throws: UVConfigConflict.self) { try UVConfig.configure(path: path, index: index) }
+        #expect(!conflict.removesToken)
+    }
+
     @Test(arguments: [
         "preview = true\n[[index]\nurl = \"x\"\n",
         "preview-features = \"native-auth\"\n",

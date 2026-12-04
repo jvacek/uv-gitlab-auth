@@ -160,6 +160,12 @@ public struct RootView: View {
 
             if let conflict {
                 Section {
+                    if conflict.removesToken {
+                        Label("uv.toml holds a token in plain text. Update uv.toml takes it out, and uv reads it from the keychain instead.",
+                              systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     DiffView(lines: conflict.diff)
                 } header: {
                     Text("Changes to \(conflict.path.path)")

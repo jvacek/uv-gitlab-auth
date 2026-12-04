@@ -6,6 +6,8 @@ public struct UVConfigConflict: Error, LocalizedError {
     /// The file as it is, and as Replace would write it.
     public let before: String
     public let after: String
+    /// The entry holds a token in plain text, which Replace takes out.
+    public let removesToken: Bool
 
     public var diff: [DiffLine] { Diff.lines(before, after) }
     public var errorDescription: String? { "\(path.path) already has an index for this registry." }
@@ -93,7 +95,7 @@ public enum UVConfig {
         if !sameURL.isEmpty {
             guard sameURL.contains(where: isReady) else {
                 let after = try configured(fixedIndex(original, index: index, path: path), index: index, path: path)
-                throw UVConfigConflict(path: path, before: original, after: after)
+                throw UVConfigConflict(path: path, before: original, after: after, removesToken: sameURL.contains(where: hasPassword))
             }
             return text
         }
@@ -110,9 +112,15 @@ public enum UVConfig {
         return trimmed.isEmpty ? entry(for: index, newline: newline) : trimmed + newline + newline + entry(for: index, newline: newline)
     }
 
-    /// An entry uv can use as it is: the username in its URL, explicit, and named.
+    /// An entry uv can use as it is: the username in its URL, explicit, and named. One with a
+    /// password isn't: the token belongs in the keychain, and uv would keep sending the one written
+    /// here after renewal revoked it.
     private static func isReady(_ entry: TOMLScan.Index) -> Bool {
-        URL(string: entry.url)?.user == UV.username && entry.explicit && entry.name != nil
+        URL(string: entry.url)?.user == UV.username && !hasPassword(entry) && entry.explicit && entry.name != nil
+    }
+
+    private static func hasPassword(_ entry: TOMLScan.Index) -> Bool {
+        URL(string: entry.url)?.password?.isEmpty == false
     }
 
     static func withNativeAuth(_ text: String, path: URL) throws -> String {
